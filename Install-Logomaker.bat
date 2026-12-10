@@ -34,7 +34,7 @@ echo  [ok] potrace installed in %PCBENV%\potrace
 
 rem ---- 4. Add the load line to allegro.ilinit without touching anything else in it ----
 set "ILINIT=%PCBENV%\allegro.ilinit"
-findstr /i /c:"logoMaker_public.il" "%ILINIT%" >nul 2>&1
+findstr /i /c:"logoMaker_public.il" /c:"*.il" "%ILINIT%" >nul 2>&1
 if errorlevel 1 (
   if exist "%ILINIT%" copy /y "%ILINIT%" "%ILINIT%.bak" >nul
   >>"%ILINIT%" echo.
