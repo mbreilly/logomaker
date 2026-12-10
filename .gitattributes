@@ -1,0 +1,6 @@
+# Allegro and cmd.exe on Windows expect CRLF
+*.il   text eol=crlf
+*.bat  text eol=crlf
+*.ilinit text eol=crlf
+*.exe  binary
+*.pdf  binary

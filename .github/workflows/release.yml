@@ -1,0 +1,31 @@
+name: Build release zip
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build zip
+        run: |
+          mkdir -p dist/Logomaker
+          cp -r logoMaker_public.il Install-Logomaker.bat README.md potrace dist/Logomaker/
+          cd dist && zip -qr -X "Logomaker-${GITHUB_REF_NAME}.zip" Logomaker
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Logomaker-${{ github.ref_name }}
+          path: dist/*.zip
+      - name: Attach to GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip --title "Logomaker $GITHUB_REF_NAME" --generate-notes \
+            || gh release upload "$GITHUB_REF_NAME" dist/*.zip --clobber
