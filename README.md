@@ -55,6 +55,8 @@ On Linux, install the `potrace` and `imagemagick` packages and do steps 1 and 2.
 Press **Tips** in the form for advice on getting good results. In short:
 - Start from the largest, cleanest image you have.
 - Silkscreen can't print details much finer than 0.15 mm (6 mil), so make the logo bigger or raise **Speckle Size** to drop specks.
+- In **Photo - outline**, keep the threshold between 0.40 and 0.49. At 0.50 and above, plain backgrounds flood solid black.
+- Cartoons and clip art with black outlines usually look best as **Logo or text**.
 - For halftone dots, keep **Smallest dot** at or above your board house's minimum silkscreen line width.
 
 ## Troubleshooting
