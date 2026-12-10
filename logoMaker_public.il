@@ -402,7 +402,7 @@ defun( logoMaker_checkImageFile (form, imageFile)
 					aiFile = logoMaker_runLineArt(form, imageFile, baseName)
 					if(aiFile
 					 then imageFile = aiFile, density = "", form ->aiUsed = t
-					 else axlFormMsg(form, "warnmsg", "AI line art is not installed (needs Python): using Photo - outline instead. See Tips.")
+					 else axlFormMsg(form, "warnmsg", "AI line art could not run (it needs the optional AI part of Install-Logomaker.bat). Using Photo - outline instead.")
 					)
 				)
 				cmd = strcat(logoMaker_q(form ->convertEXE), " ", density, "\"", imageFile, "[0]\" -background white -alpha remove -alpha off -strip"

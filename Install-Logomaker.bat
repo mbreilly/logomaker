@@ -32,7 +32,7 @@ if not exist "potrace\potrace.exe" (
   goto :fail
 )
 if not exist "%PCBENV%\potrace" mkdir "%PCBENV%\potrace"
-xcopy /y /q /e "potrace\*" "%PCBENV%\potrace\" >nul || (echo  ERROR: could not copy potrace & goto :fail)
+xcopy /y /q /e "potrace\*" "%PCBENV%\potrace\" >nul <nul || (echo  ERROR: could not copy potrace & goto :fail)
 "%PCBENV%\potrace\potrace.exe" -v >nul 2>&1 || (
   echo  ERROR: potrace was copied but will not run. It needs 64-bit Windows.
   goto :fail
@@ -87,30 +87,64 @@ if defined IMFOUND (
   goto :fail
 )
 
-rem ---- 6. Optional: AI line art (needs Python 3) ----
+rem ---- 6. Optional: AI line art ----
+rem Uses tools\lineart.exe if the package has it (no Python needed), otherwise 64-bit Python 3.8+.
+set "TOOLS=%PCBENV%\logomaker-tools"
+echo.
+if not exist "tools\lineart.exe" goto :aiPy
+set "ANSWER="
+set /p "ANSWER=  Install the optional AI line-art image type? [y/N]: "
+if /i "%ANSWER%"=="y" call :aiExe
+goto :aiDone
+:aiPy
 set "PY="
 for /f "delims=" %%P in ('where py.exe 2^>nul') do if not defined PY set "PY=%%P"
 if not defined PY for /f "delims=" %%P in ('where python.exe 2^>nul ^| findstr /v /i "WindowsApps"') do if not defined PY set "PY=%%P"
-echo.
-if defined PY (
-  set "ANSWER="
-  set /p "ANSWER=  Install the optional AI line-art image type? About 60 MB, uses Python. [y/N]: "
-  if /i "!ANSWER!"=="y" (
-    if not exist "%PCBENV%\logomaker-tools" mkdir "%PCBENV%\logomaker-tools"
-    copy /y "tools\lineart.py" "%PCBENV%\logomaker-tools\" >nul
-    "!PY!" -m pip install --user --quiet onnxruntime pillow numpy && "!PY!" "%PCBENV%\logomaker-tools\lineart.py" --download-only && (echo  [ok] AI line art installed) || (
-      echo  [!!] AI line art did NOT install ^(see the message above: often no internet, or an old Python^).
-      echo       Logomaker works without it. Fix the problem and run this installer again to add it.
-    )
-  )
-) else (
-  echo  Optional AI line art skipped: Python 3 is not installed. Get it from python.org and re-run this installer.
-)
+set "PYOK="
+if defined PY "%PY%" -c "import sys,struct; sys.exit(0 if sys.version_info >= (3, 8) and struct.calcsize('P') == 8 else 1)" >nul 2>&1 && set "PYOK=1"
+if defined PYOK goto :aiAsk
+echo  Optional AI line art skipped: it needs 64-bit Python 3.8 or newer ^(python.org^).
+echo  Install that and run this installer again if you want it. Everything else works without it.
+goto :aiDone
+:aiAsk
+set "ANSWER="
+set /p "ANSWER=  Install the optional AI line-art image type? About 60 MB, uses Python. [y/N]: "
+if /i "%ANSWER%"=="y" call :aiPython
+:aiDone
 
 echo.
 echo  Done. Start Allegro and use  Tools ^> Logo Maker...  or type  logomaker  in the command window.
 echo.
 pause
+exit /b 0
+
+:aiExe
+if not exist "%TOOLS%" mkdir "%TOOLS%"
+copy /y "tools\lineart.exe" "%TOOLS%\" >nul
+"%TOOLS%\lineart.exe" --download-only
+if errorlevel 1 (
+  del "%TOOLS%\lineart.exe" >nul 2>&1
+  echo  [x] AI line art did NOT install: the model download failed ^(no internet?^).
+  echo      Everything else works without it. Run this installer again to add it.
+) else (
+  echo  [ok] AI line art installed
+)
+exit /b 0
+
+:aiPython
+rem Install packages and the model first; only then put the script where Logomaker looks for it.
+"%PY%" -m pip install --user --quiet onnxruntime pillow numpy
+if errorlevel 1 goto :aiFail
+"%PY%" "tools\lineart.py" --download-only
+if errorlevel 1 goto :aiFail
+if not exist "%TOOLS%" mkdir "%TOOLS%"
+copy /y "tools\lineart.py" "%TOOLS%\" >nul
+echo  [ok] AI line art installed
+exit /b 0
+:aiFail
+del "%TOOLS%\lineart.py" >nul 2>&1
+echo  [x] AI line art did NOT install. See the message above ^(often no internet^).
+echo      Everything else works without it. Fix that and run this installer again to add it.
 exit /b 0
 
 :findIM
