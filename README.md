@@ -19,7 +19,7 @@ Earlier versions were used with Allegro / OrCAD PCB Editor 17.2 and 17.4. Versio
 The installer:
 - copies `logoMaker_public.il` into your `pcbenv` folder
 - copies potrace and mkbitmap into `pcbenv\potrace`
-- adds `load("logoMaker_public.il")` to `allegro.ilinit`, unless it already loads it (or loads every `.il` file in the folder). It keeps anything already in that file and saves a backup as `allegro.ilinit.bak`.
+- adds a `load("<pcbenv>/logoMaker_public.il")` line (full path) to `allegro.ilinit`, unless it already loads it or loads every `.il` file in the folder. It keeps anything already in that file and saves a backup as `allegro.ilinit.bak`.
 - checks for ImageMagick
 - optionally installs AI line art: copies `tools/lineart.py` to `pcbenv\logomaker-tools`, installs `onnxruntime pillow numpy` with pip, and downloads the 17 MB [Informative Drawings](https://github.com/carolineec/informative-drawings) model (MIT licence)
 

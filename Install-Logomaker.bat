@@ -42,11 +42,13 @@ echo  [ok] potrace installed in %PCBENV%\potrace
 
 rem ---- 4. Add the load line to allegro.ilinit without touching anything else in it ----
 set "ILINIT=%PCBENV%\allegro.ilinit"
-findstr /i /c:"logoMaker_public.il" /c:"*.il" "%ILINIT%" >nul 2>&1
+set "ILFILE=%PCBENV:\=/%/logoMaker_public.il"
+rem Skip if it already loads Logomaker, or loads every .il file in the folder (e.g. a "\\.il$" loop).
+findstr /i /l /c:"logoMaker_public.il" /c:".il$" /c:"*.il" "%ILINIT%" >nul 2>&1
 if errorlevel 1 (
   if exist "%ILINIT%" copy /y "%ILINIT%" "%ILINIT%.bak" >nul
   >>"%ILINIT%" echo.
-  >>"%ILINIT%" echo load^("logoMaker_public.il"^)
+  >>"%ILINIT%" echo load^("%ILFILE%"^)
   echo  [ok] load line added to allegro.ilinit ^(backup: allegro.ilinit.bak^)
 ) else (
   echo  [ok] allegro.ilinit already loads Logomaker
