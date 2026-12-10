@@ -21,6 +21,7 @@ The installer:
 - copies potrace and mkbitmap into `pcbenv\potrace`
 - adds `load("logoMaker_public.il")` to `allegro.ilinit`. It keeps anything already in that file and saves a backup as `allegro.ilinit.bak`.
 - checks for ImageMagick
+- optionally installs AI line art: copies `tools/lineart.py` to `pcbenv\logomaker-tools`, installs `onnxruntime pillow numpy` with pip, and downloads the 17 MB [Informative Drawings](https://github.com/carolineec/informative-drawings) model (MIT licence)
 
 You don't need to set any environment variables. If `POTRACE_PATH` and `MAGICK_HOME` are already set, Logomaker still uses them.
 
@@ -46,6 +47,7 @@ On Linux, install the `potrace` and `imagemagick` packages and do steps 1 and 2.
 | Logo or text | Solid logos, lettering | Clean filled shapes. A light logo on a dark background is inverted automatically. |
 | Drawing or scan | Line art, sketches, scanned paper | Lines kept, uneven paper shading removed |
 | Photo - outline | Faces, objects, scenes | A black-and-white stencil, like a rubber stamp |
+| Photo - AI line art | People, pets, objects | Clean line drawing like a colouring book, made by a small free AI model on your PC (optional install, needs Python; nothing is uploaded) |
 | Photo - halftone dots | Photos where soft shading matters | A grid of round dots sized by darkness, like a newspaper photo |
 
 4. The preview shows the exact outline that will be placed, and it updates as you change settings.

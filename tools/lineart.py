@@ -42,12 +42,18 @@ def get_model():
 
 def main():
     ap = argparse.ArgumentParser(description="Photo to line art for Logomaker")
-    ap.add_argument("image")
+    ap.add_argument("image", nargs="?")
+    ap.add_argument("--download-only", action="store_true", help="just fetch the model (used by the installer)")
     ap.add_argument("-o", "--output")
     ap.add_argument("--size", type=int, default=1024, help="long side in pixels the model works at (default 1024)")
     ap.add_argument("--strength", type=float, default=1.0,
                     help="line darkness: above 1 keeps fainter lines, below 1 drops them (default 1.0)")
     a = ap.parse_args()
+    if a.download_only:
+        print("Model ready:", get_model())
+        return
+    if not a.image:
+        ap.error("give an image file")
 
     try:
         import numpy as np

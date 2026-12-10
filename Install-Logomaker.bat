@@ -67,6 +67,23 @@ if defined IMFOUND (
   )
 )
 
+rem ---- 6. Optional: AI line art (needs Python 3) ----
+set "PY="
+for /f "delims=" %%P in ('where py.exe 2^>nul') do if not defined PY set "PY=%%P"
+if not defined PY for /f "delims=" %%P in ('where python.exe 2^>nul ^| findstr /v /i "WindowsApps"') do if not defined PY set "PY=%%P"
+echo.
+if defined PY (
+  set "ANSWER="
+  set /p "ANSWER=  Install the optional AI line-art image type? About 60 MB, uses Python. [y/N]: "
+  if /i "!ANSWER!"=="y" (
+    if not exist "%PCBENV%\logomaker-tools" mkdir "%PCBENV%\logomaker-tools"
+    copy /y "tools\lineart.py" "%PCBENV%\logomaker-tools\" >nul
+    "!PY!" -m pip install --user --quiet onnxruntime pillow numpy && "!PY!" "%PCBENV%\logomaker-tools\lineart.py" --download-only && echo  [ok] AI line art installed
+  )
+) else (
+  echo  Optional AI line art skipped: Python 3 is not installed. Get it from python.org and re-run this installer.
+)
+
 echo.
 echo  Done. Start Allegro and use  Tools ^> Logo Maker...  or type  logomaker  in the command window.
 echo.

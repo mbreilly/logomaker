@@ -102,7 +102,7 @@
 ;											Fixed closing point of a shape outline ignoring the placement location.
 ;											SVG reader tolerates CRLF line endings.
 ;											High pass filter now off by default (it hollowed out solid logos); tick it for scanned line art.
-;											Image type presets: Logo or text / Drawing or scan / Photo - outline / Photo - halftone dots.
+;											Image type presets: Logo or text / Drawing or scan / Photo - outline / Photo - AI line art / Photo - halftone dots.
 ;											Preview shows the real traced result (potrace render), centred, never stale; live by default.
 ;											Any image format ImageMagick reads (PNG, JPG, GIF, BMP, TIF, WEBP, SVG, HEIC, PSD...); any file name.
 ;											Light-on-dark logos detected and inverted automatically.
@@ -128,7 +128,7 @@ defun( logoMaker_start ()
 	fStr = logoMaker_formMessage(fStr, "errormsg", ?level 3, ?msgString "%s")
 	fStr = logoMaker_formPopupDefine(fStr, "TURNPOLICY", '("black", "white", "right", "left", "minority", "majority", "random"))
 	fStr = logoMaker_formPopupDefine(fStr, "ROTATION", '(0 45 90 135 180 225 270 315))
-	fStr = logoMaker_formPopupDefine(fStr, "IMAGETYPE", '("Logo or text", "Drawing or scan", "Photo - outline", "Photo - halftone dots"))
+	fStr = logoMaker_formPopupDefine(fStr, "IMAGETYPE", '("Logo or text", "Drawing or scan", "Photo - outline", "Photo - AI line art", "Photo - halftone dots"))
 	fStr = logoMaker_formPopupDefine(fStr, "CLASS")
 	fStr = logoMaker_formPopupDefine(fStr, "SUBCLASS")
 	fStr = logoMaker_formStrFillin(fStr, "imagefile", 62, 199, 1, y, ?title "Image file:", ?x2 10, ?options "dropfile")
@@ -213,6 +213,7 @@ defun( logoMaker_start ()
 	if(form then
 		form ->potracePath = potracePath
 		form ->convertEXE = convertEXE
+		form ->lineArtCmd = logoMaker_findLineArt()
 		form ->tempFiles = nil
 		form ->designUnits = designUnits
 		axlFormColorize(form, "mkbitmapinfo", 'text, 'blue)
@@ -366,7 +367,7 @@ defun( logoMaker_setOptionsLevelVisibility (form)
 ))
 
 defun( logoMaker_checkImageFile (form, imageFile)
- let((fileInfo, fileName, extn, baseName, bmpFileName, infoFile, density, cmd, msg)
+ let((fileInfo, fileName, extn, baseName, bmpFileName, infoFile, density, cmd, msg, aiFile, srcFile)
 	form ->bmpfile = nil
 	form ->imgInfo = nil
 	if(imageFile && imageFile != "" && isFile(imageFile) then
@@ -392,6 +393,15 @@ defun( logoMaker_checkImageFile (form, imageFile)
 				infoFile = sprintf(nil, "%s/%s_lm.txt", getWorkingDir(), baseName)
 				foreach(f, list(bmpFileName, infoFile), when(isFile(f), deleteFile(f)))
 				density = if(member(extn, '("svg" "svgz" "pdf" "eps" "ps" "ai" "emf" "wmf")), "-density 600 ", "")
+				form ->srcFile = imageFile
+				form ->aiUsed = nil
+				when(logoMaker_isAI(form)
+					aiFile = logoMaker_runLineArt(form, imageFile, baseName)
+					if(aiFile
+					 then imageFile = aiFile, density = "", form ->aiUsed = t
+					 else axlFormMsg(form, "warnmsg", "AI line art is not installed (needs Python): using Photo - outline instead. See Tips.")
+					)
+				)
 				cmd = strcat(logoMaker_q(form ->convertEXE), " ", density, "\"", imageFile, "[0]\" -background white -alpha remove -alpha off -strip"
 					" -resize \"2400x2400\" -colors 256 -write \"BMP3:", bmpFileName, "\" -format \"%w %h %k\" \"info:", infoFile, "\"")
 				axlRunBatchDBProgram("convert", cmd, ?noUnload t, ?startMsg "Reading image", ?silent t, ?noProgress t)
@@ -400,10 +410,10 @@ defun( logoMaker_checkImageFile (form, imageFile)
 					form ->imgInfo = logoMaker_readInfo(infoFile)
 					form ->bmpfile = bmpFileName
 					logoMaker_setSizeFields(form)
-					axlFormSetField(form, "imagefile", imageFile)
+					axlFormSetField(form, "imagefile", form ->srcFile)
 					axlFormSetField(form, "symbolname", baseName)
 					logoMaker_applyPreset(form)
-					if(member(axlFormGetField(form, "imagetype"), '("Photo - outline" "Photo - halftone dots"))
+					if(member(axlFormGetField(form, "imagetype"), '("Photo - outline" "Photo - AI line art" "Photo - halftone dots"))
 					 then axlFormSetField(form, "mkbitmapinvert", nil), axlFormSetField(form, "inverted", nil)
 					 else logoMaker_autoInvert(form)
 					)
@@ -552,7 +562,12 @@ defun( logoMaker_formAction (form)
 		("mkbitmaphelp", logoMaker_Help("Pre-processing Options"))
 
 		("potracedefaults", logoMaker_potraceDefaults(form), logoMaker_refresh(form))
-		("imagetype", logoMaker_applyPreset(form), logoMaker_refresh(form))
+		("imagetype"
+			if(form ->bmpfile && form ->srcFile && (logoMaker_isAI(form) || form ->aiUsed)
+			 then logoMaker_checkImageFile(form, form ->srcFile); re-read the picture with or without the AI line-art step
+			 else logoMaker_applyPreset(form), logoMaker_refresh(form)
+			)
+		)
 		("turnpolicy", logoMaker_refresh(form))
 		("turdsize", logoMaker_refresh(form))
 		("alphamax", logoMaker_refresh(form))
@@ -1076,6 +1091,44 @@ defun( logoMaker_createDots (form @key symbol, (location 0:0), (angle 0.0), mirr
 	shapes
 ))
 
+; ----------------------------------------------------------------------------
+; v4.1 optional AI line art (Informative Drawings model, MIT licence) via tools/lineart.py.
+; Uses lineart.exe if present, otherwise Python with the lineart.py script, both looked for
+; in <HOME>/pcbenv/logomaker-tools. Returns the command prefix to run, or nil.
+; ----------------------------------------------------------------------------
+defun( logoMaker_isAI (form) axlFormGetField(form, "imagetype") == "Photo - AI line art")
+
+defun( logoMaker_findLineArt ()
+ let((toolDir, exe, script, python, dirs)
+	toolDir = strcat(logoMaker_normPath(getShellEnvVar("HOME") || "."), "/pcbenv/logomaker-tools")
+	exe = logoMaker_findFile(list(toolDir), '("lineart.exe"))
+	script = logoMaker_findFile(list(toolDir), '("lineart.py"))
+	when(!exe && script
+		; never pick the Microsoft Store "python.exe" stub in WindowsApps
+		dirs = setof(d, logoMaker_pathDirs(), !rexMatchp("[Ww]indows[Aa]pps", d))
+		python = logoMaker_findFile(dirs, if(logoMaker_isWin() '("py.exe" "python.exe") '("python3" "python")))
+	)
+	cond(
+		(exe, logoMaker_q(exe))
+		(python && script, strcat(logoMaker_q(python), " ", logoMaker_q(script)))
+	)
+))
+
+; Runs the AI line-art step on imageFile. Returns the PNG it made, or nil.
+defun( logoMaker_runLineArt (form, imageFile, baseName)
+ let((out, cmd)
+	when(form ->lineArtCmd
+		out = sprintf(nil, "%s/%s_lm_ai.png", getWorkingDir(), baseName)
+		when(isFile(out), deleteFile(out))
+		cmd = sprintf(nil, "%s \"%s\" -o \"%s\"", form ->lineArtCmd, imageFile, out)
+		axlRunBatchDBProgram("lineart", cmd, ?noUnload t, ?startMsg "Making AI line art (a few seconds)", ?silent t, ?noProgress t)
+		when(isFile(out)
+			form ->tempFiles = unique(cons(out, form ->tempFiles))
+			out
+		)
+	)
+))
+
 ; Image type presets. Everything stays adjustable under "View advanced options".
 defun( logoMaker_applyPreset (form)
  let((type)
@@ -1093,6 +1146,13 @@ defun( logoMaker_applyPreset (form)
 			axlFormSetField(form, "mkbitmapfilterradius", 4)
 			axlFormSetField(form, "mkbitmapthreshold", 0.45)
 			axlFormSetField(form, "turdsize", 2)
+		)
+		(type == "Photo - AI line art"
+			; the AI step already produced clean dark lines on white: trace it like a drawing
+			axlFormSetField(form, "mkbitmap", t)
+			axlFormSetField(form, "mkbitmaphipassfilter", nil)
+			axlFormSetField(form, "mkbitmapthreshold", 0.6)
+			axlFormSetField(form, "turdsize", 5)
 		)
 		(type == "Photo - outline"
 			axlFormSetField(form, "mkbitmap", t)
@@ -1399,6 +1459,12 @@ defun( logoMaker_helpTxt ()
 				"	Keep it below 0.50: at 0.50 and above, plain backgrounds flood solid black."
 				"	Cartoons and clip art with black outlines usually look best as Logo or text."
 				"	Raise Speckle Size to remove small specks."
+				""
+				"Photo - AI line art"
+				"	Uses a small free AI model on this PC to redraw the photo as clean line art"
+				"	(like a colouring book) before tracing. Best for people, pets and objects."
+				"	Needs the optional AI part of Install-Logomaker.bat (Python). Nothing is uploaded."
+				"	Takes a few seconds per image."
 				""
 				"Photo - halftone dots"
 				"	Turns a photo into a grid of round dots, like a newspaper picture. Keeps soft"
