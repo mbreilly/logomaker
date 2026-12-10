@@ -102,6 +102,12 @@
 ;											Fixed closing point of a shape outline ignoring the placement location.
 ;											SVG reader tolerates CRLF line endings.
 ;											High pass filter now off by default (it hollowed out solid logos); tick it for scanned line art.
+;											Image type presets: Logo or text / Drawing or scan / Photo - outline / Photo - halftone dots.
+;											Preview shows the real traced result (potrace render), centred, never stale; live by default.
+;											Any image format ImageMagick reads (PNG, JPG, GIF, BMP, TIF, WEBP, SVG, HEIC, PSD...); any file name.
+;											Light-on-dark logos detected and inverted automatically.
+;											Curves split adaptively to a "Curve Accuracy" tolerance; first point of each curve no longer
+;											dropped; near-duplicate points merged; failed outlines counted and reported. Tips button.
 ;
 ;============================================================================
 ;
@@ -122,19 +128,22 @@ defun( logoMaker_start ()
 	fStr = logoMaker_formMessage(fStr, "errormsg", ?level 3, ?msgString "%s")
 	fStr = logoMaker_formPopupDefine(fStr, "TURNPOLICY", '("black", "white", "right", "left", "minority", "majority", "random"))
 	fStr = logoMaker_formPopupDefine(fStr, "ROTATION", '(0 45 90 135 180 225 270 315))
+	fStr = logoMaker_formPopupDefine(fStr, "IMAGETYPE", '("Logo or text", "Drawing or scan", "Photo - outline", "Photo - halftone dots"))
 	fStr = logoMaker_formPopupDefine(fStr, "CLASS")
 	fStr = logoMaker_formPopupDefine(fStr, "SUBCLASS")
 	fStr = logoMaker_formStrFillin(fStr, "imagefile", 62, 199, 1, y, ?title "Image file:", ?x2 10, ?options "dropfile")
 	fStr = logoMaker_formButton(fStr, "imagebrowse", "...", 75, y, 4, 3),  y = y + 2
 	fStr = logoMaker_formChecklistItem(fStr, "viewadvancedoptions", 2, y + 1, "View advanced options")
+	fStr = logoMaker_formText(fStr, "Image type:", 30, y + 1, ?label "imagetype_title")
+	fStr = logoMaker_formPop(fStr, "imagetype", "IMAGETYPE", 42, y + 1, 22)
 	y = y + 1
-	fStr = logoMaker_formThumbnail(fStr, "pbmthumbnail_small", 46, y, 33, 21, ?options "stretch")
+	fStr = logoMaker_formThumbnail(fStr, "pbmthumbnail_small", 46, y + 2, 33, 19, ?options "stretch")
 	fStr = logoMaker_formThumbnail(fStr, "pbmthumbnail_big", 17, y + 2, 62, 38, ?options "stretch")
 
 	y = y + 2
 	fStr = logoMaker_formGroup(fStr, "Pre-processing Settings", 1, y, 43, 19 ?label "mkbitmapgrp"), y = y + 2
 	fStr = logoMaker_formChecklistItem(fStr, "mkbitmap", 2, y, "Pre-process")
-	fStr = logoMaker_formChecklistItem(fStr, "mkbitmapupdate", 15, y, "Update thumbnail")
+	fStr = logoMaker_formChecklistItem(fStr, "mkbitmapupdate", 15, y, "Live preview")
 	fStr = logoMaker_formButton(fStr, "mkbitmapdefaults", "Defaults", 35, y, 6, 3), y = y + 2
 	fStr = logoMaker_formText(fStr, "Pre-processes colour/greyscale image for improved tracing.", 2, y, ?label "mkbitmapinfo"), y = y + 2
 	fStr = logoMaker_formChecklistItem(fStr, "mkbitmapinvert", 3, y, "Invert the input (undo 'blackboard' effect)"), y = y + 2
@@ -150,7 +159,7 @@ defun( logoMaker_start ()
 	fStr = logoMaker_formText(fStr, "No Image Selected.", 28, y, ?label "noimage_big", ?options "CENTER")
 	fStr = logoMaker_formButton(fStr, "mkbitmaphelp", "Info", 37, y + 1, 4, 2), y = y + 3
 
-	fStr = logoMaker_formGroup(fStr, "Tracing Options", 1, y, 78, 19 ?label "potracegrp"), y = y + 2
+	fStr = logoMaker_formGroup(fStr, "Tracing Options", 1, y, 78, 21 ?label "potracegrp"), y = y + 2
 	;Algorithm options:
 	fStr = logoMaker_formStrFillin(fStr, "turnpolicy", 6, 8, 3, y, ?pop "TURNPOLICY", ?title "Turnpolicy:", ?x2 13)
 	fStr = logoMaker_formText(fStr, "- How to resolve ambiguities in path decomposition", 26, y, ?label "turnpolicy_note")
@@ -165,6 +174,8 @@ defun( logoMaker_start ()
 	fStr = logoMaker_formText(fStr, "- Curve optimisation tolerance.", 26, y, ?label "opttolerance_note"), y = y + 2
 	fStr = logoMaker_formIntSlideBar(fStr, "unitn", 2, 2, 3, y, 1, 99, ?title "Output Quantisation:", ?fillInX 18, ?value 10)
 	fStr = logoMaker_formText(fStr, "- Quantise output to 1/unit pixels.", 26, y, ?label "unitn_note"), y = y + 2
+	fStr = logoMaker_formRealFillin(fStr, "curvetol", 6, 6, 3, y, ?title "Curve Accuracy:", ?fillInX 16, ?minVal 0.0, ?value axlMKSConvert(0.02, "mm"))
+	fStr = logoMaker_formText(fStr, sprintf(nil, "- Max curve error (%s). Smaller = smoother, more points.", designUnits), 26, y, ?label "curvetol_note"), y = y + 2
 	;Frontend options:
 	fStr = logoMaker_formRealFillin(fStr, "blacklevel", 4, 4, 3, y, ?title "Black Level:", ?fillInX 13, ?minVal 0, ?maxVal 1.0, ?value 0.5)
 	fStr = logoMaker_formText(fStr, "- Black/white cutoff in input file.", 26, y, ?label "blacklevel_note"), y = y + 2
@@ -182,6 +193,9 @@ defun( logoMaker_start ()
 	fStr = logoMaker_formChecklistItem(fStr, "mirror", 42, y, "Mirror")
 	fStr = logoMaker_formChecklistItem(fStr, "fixed", 52, y, "Fix Symbol"), y = y + 2
 
+	fStr = logoMaker_formRealFillin(fStr, "dotpitch", 5, 5,  2, y, ?title "Dot pitch:", ?fillInX 11, ?minVal 0.0, ?value axlMKSConvert(0.5, "mm"), ?units designUnits)
+	fStr = logoMaker_formRealFillin(fStr, "mindot", 5, 5, 30, y, ?title "Smallest dot:", ?fillInX 42, ?minVal 0.0, ?value axlMKSConvert(0.15, "mm"), ?units designUnits), y = y + 2
+
 	fStr = logoMaker_formText(fStr, "Class/Subclass for Graphics:", 2, y), y = y + 2
 	fStr = logoMaker_formPop(fStr, "class", "CLASS", 5, y, 19, ?options "prettyprint"), y = y + 2
 	fStr = logoMaker_formColor(fStr, "subcolour", 2, y, 2, 1)
@@ -190,6 +204,7 @@ defun( logoMaker_start ()
 	fStr = logoMaker_formStrFillin(fStr, "symbolname", 27, 27, 30, y, ?title "Symbol Name:", ?x2 41), y = y + 3
 
 	fStr = logoMaker_formButton(fStr, "createlogo", "Place Logo", 30, y, 20, 4), y = y + 1
+	fStr = logoMaker_formButton(fStr, "tips", "Tips", 51, y, 8, 3)
 	fStr = logoMaker_formButton(fStr, "generalinfo", "Info", 60, y, 8, 3)
 	fStr = logoMaker_formButton(fStr, "cancel", "Exit", 70, y, 8, 3)
 
@@ -203,7 +218,9 @@ defun( logoMaker_start ()
 		axlFormColorize(form, "mkbitmapinfo", 'text, 'blue)
 		logoMaker_mkBitmapDefaults(form)
 		logoMaker_potraceDefaults(form)
+		axlFormSetField(form, "imagetype", "Logo or text")
 		logoMaker_setOptionsLevelVisibility(form)
+		logoMaker_setTypeVisibility(form)
 		foreach(field, '("width", "height", "defaultsizes", "createlogo"), axlFormSetFieldEditable(form, field, nil))
 		axlFormSetField(form, "aspectratio", t)
 		class = axlMapClassName("PACKAGE GEOMETRY"); Must be upper case
@@ -325,6 +342,7 @@ defun( logoMaker_mkBitmapDefaults (form)
 	axlFormSetField(form, "mkbitmapbilevel", t); Enable bilevel conversion (or output a greymap).
 	axlFormSetField(form, "mkbitmapthreshold", 0.45); Set threshold for bilevel conversion.
 	axlFormSetFieldEditable(form, "mkbitmapthreshold", t)
+	axlFormSetField(form, "mkbitmapupdate", t); v4.1: live preview on
 )
 
 defun( logoMaker_setOptionsLevelVisibility (form)
@@ -336,6 +354,7 @@ defun( logoMaker_setOptionsLevelVisibility (form)
 	foreach(field, fields, axlFormSetFieldVisible(form, strcat("mkbitmap", field), vis))
 	fields = '("potracegrp", "potracedefaults", "turnpolicy", "turnpolicy_title", "turnpolicy_note", "turdsize", "turdsizeUnits", "turdsize_title", "turdsize_note"
 		"alphamax", "alphamax_title", "alphamax_note", "longcurve", "longcurve_note", "opttolerance", "opttolerance_title", "opttolerance_note"
+		"curvetol", "curvetol_title", "curvetol_note"
 		"unitn", "unitn_title", "unitn_note", "blacklevel", "blacklevel_title", "blacklevel_note", "inverted_note", "potracehelp"
 	)
 	foreach(field, fields, axlFormSetFieldVisible(form, field, vis))
@@ -347,43 +366,52 @@ defun( logoMaker_setOptionsLevelVisibility (form)
 ))
 
 defun( logoMaker_checkImageFile (form, imageFile)
- let((bmpFileName, fileInfo, pathName, fileName, extn, msg, cwd, cmd)
+ let((fileInfo, fileName, extn, baseName, bmpFileName, infoFile, density, cmd, msg)
 	form ->bmpfile = nil
-	if(imageFile && isFile(imageFile) then
+	form ->imgInfo = nil
+	if(imageFile && imageFile != "" && isFile(imageFile) then
 		fileInfo = axlDMFileParts(imageFile)
-		pathName = car(fileInfo)
 		fileName = cadr(fileInfo)
 		extn = cadddr(fileInfo)
 		when(extn, extn = lowerCase(extn))
 		form ->extn = extn
 		cond(
-			(pathName && !logoMaker_validPathName(pathName)
-				sprintf(msg, "Path name contains invalid characters (%s)", logoMaker_validPathName(pathName, t))
+			(index(imageFile, "\"")
+				msg = "The file path must not contain double quote characters"
 			)
-			(!logoMaker_validFileName(fileName)
-				sprintf(msg, "File name contains invalid characters (%s)", logoMaker_validFileName(fileName, t))
+			(!form ->convertEXE
+				msg = "ImageMagick was not found, so the image cannot be read"
 			)
 			(t
-				if(extn == "bmp" then
-					bmpFileName = imageFile
-				 else
-					cwd = getWorkingDir()
-					sprintf(bmpFileName, "%s/%s_lm.bmp", cwd, fileName); _lm so a user's own <name>.bmp is never overwritten/deleted
-					when(isFile(bmpFileName), deleteFile(bmpFileName))
-					sprintf(cmd, "%s \"%s[0]\" -background white -alpha remove -alpha off -strip -resize \"2400x2400\" -colors 256 \"BMP3:%s\"", logoMaker_q(form ->convertEXE), imageFile, bmpFileName)
-					axlRunBatchDBProgram("convert", cmd, ?noUnload t, ?startMsg "Converting to bmp", ?silent t, ?noProgress t)
-					unless(isFile(bmpFileName), bmpFileName = nil)
-				)
-				axlFormSetField(form, "imagefile", imageFile)
-				form ->bmpfile = bmpFileName
-				if(bmpFileName then
-					logoMaker_needMkbitmap(form); sets/unsets the pre-processing radio button
-					if(logoMaker_drawPbm(form) then
-						rexCompile(" "), axlFormSetField(form, "symbolname", rexReplace(fileName, "_", 0))
-						unless(extn == "bmp", form ->tempFiles = unique(cons(bmpFileName, form ->tempFiles)))
-					 else form ->bmpfile = bmpFileName = nil
+				; Every format goes through ImageMagick into a plain 8-bit bmp, so potrace/mkbitmap
+				; always get something they can read. Temp files use a cleaned-up name, so any
+				; file name (dots, brackets, accents) is accepted.
+				baseName = logoMaker_safeName(fileName)
+				form ->baseName = baseName
+				bmpFileName = sprintf(nil, "%s/%s_lm.bmp", getWorkingDir(), baseName)
+				infoFile = sprintf(nil, "%s/%s_lm.txt", getWorkingDir(), baseName)
+				foreach(f, list(bmpFileName, infoFile), when(isFile(f), deleteFile(f)))
+				density = if(member(extn, '("svg" "svgz" "pdf" "eps" "ps" "ai" "emf" "wmf")), "-density 600 ", "")
+				cmd = strcat(logoMaker_q(form ->convertEXE), " ", density, "\"", imageFile, "[0]\" -background white -alpha remove -alpha off -strip"
+					" -resize \"2400x2400\" -colors 256 -write \"BMP3:", bmpFileName, "\" -format \"%w %h %k\" \"info:", infoFile, "\"")
+				axlRunBatchDBProgram("convert", cmd, ?noUnload t, ?startMsg "Reading image", ?silent t, ?noProgress t)
+				if(isFile(bmpFileName) then
+					form ->tempFiles = unique(append(list(bmpFileName, infoFile), form ->tempFiles))
+					form ->imgInfo = logoMaker_readInfo(infoFile)
+					form ->bmpfile = bmpFileName
+					logoMaker_setSizeFields(form)
+					axlFormSetField(form, "imagefile", imageFile)
+					axlFormSetField(form, "symbolname", baseName)
+					logoMaker_applyPreset(form)
+					if(member(axlFormGetField(form, "imagetype"), '("Photo - outline" "Photo - halftone dots"))
+					 then axlFormSetField(form, "mkbitmapinvert", nil), axlFormSetField(form, "inverted", nil)
+					 else logoMaker_autoInvert(form)
 					)
-				 else msg = "Not a known or valid raster graphics image", logoMaker_Help("Valid Image Types")
+					unless(logoMaker_drawPbm(form), form ->bmpfile = bmpFileName = nil)
+				 else
+					bmpFileName = nil
+					msg = "ImageMagick could not read this file as an image"
+					logoMaker_Help("Valid Image Types")
 				)
 			)
 		); cond
@@ -404,20 +432,63 @@ defun( logoMaker_checkImageFile (form, imageFile)
 	)
 ))
 
-defun( logoMaker_needMkbitmap (form)
- let((bmpFileName, p, nBits, (nColours 999))
-	bmpFileName = form ->bmpfile
-	when(bmpFileName && isFile(bmpFileName)
-		p = infile(bmpFileName)
-		for(i, 1, 28, getc(p))
-		;Bits 29 & 30 give the biBitCount:
-		nBits = charToInt(getc(p)) + 256 * charToInt(getc(p))
-		for(i, 1, 16, getc(p))
-		;Bits 47 - 50 give the biClrUsed:
-		nColours = charToInt(getc(p)) + 256 * charToInt(getc(p)) + 256**2 * charToInt(getc(p)) + 256**3 * charToInt(getc(p))
+; Letters, digits, - and _ only (used for temp files and the symbol name).
+defun( logoMaker_safeName (name)
+ let((out)
+	out = ""
+	foreach(ch, parseString(name || "", ""), out = strcat(out, if(rexMatchp("^[-a-zA-Z0-9_]$", ch) ch "_")))
+	if(out == "" "image" out)
+))
+
+; Reads "width height colours" written by ImageMagick. Returns a list of integers or nil.
+defun( logoMaker_readInfo (file)
+ let((p, ln, vals)
+	when(file && isFile(file) && (p = infile(file))
+		when(gets(ln, p), vals = mapcar(lambda((s) atoi(s)), parseString(ln, " \t\r\n")))
 		close(p)
 	)
-	axlFormSetField(form, "mkbitmap", nColours > 0 || nBits > 1)
+	when(length(vals) >= 2 && integerp(car(vals)) && integerp(cadr(vals)), vals)
+))
+
+; Light logo on a dark background? Look at the border of a 16x16 grey copy of the image,
+; and if it is dark turn on Invert so the logo (not the background) becomes the shapes.
+defun( logoMaker_autoInvert (form)
+ let((pgm, cmd, p, ln, toks, w, h, maxVal, i, x, y, sum, n, dark)
+	pgm = sprintf(nil, "%s/%s_lm_border.pgm", getWorkingDir(), form ->baseName)
+	when(isFile(pgm), deleteFile(pgm))
+	cmd = strcat(logoMaker_q(form ->convertEXE), " \"", form ->bmpfile, "\" -colorspace Gray -resize \"16x16!\" -depth 8 -compress none \"PGM:", pgm, "\"")
+	axlRunBatchDBProgram("convert", cmd, ?noUnload t, ?silent t, ?noProgress t)
+	when(isFile(pgm) && (p = infile(pgm))
+		while(gets(ln, p), unless(substring(ln, 1, 1) == "#", toks = append(toks, parseString(ln, " \t\r\n"))))
+		close(p)
+		form ->tempFiles = unique(cons(pgm, form ->tempFiles))
+		when(car(toks) == "P2" && length(toks) > 4
+			w = atoi(cadr(toks)), h = atoi(caddr(toks)), maxVal = atoi(cadddr(toks))
+			sum = 0, n = 0, i = 0
+			foreach(v, nthcdr(4, toks)
+				x = mod(i, w), y = i / w
+				when(x == 0 || y == 0 || x == w - 1 || y == h - 1, sum = sum + atoi(v), n = n + 1)
+				i = i + 1
+			)
+			dark = n > 0 && maxVal > 0 && sum / float(n * maxVal) < 0.35
+		)
+	)
+	axlFormSetField(form, "mkbitmapinvert", dark)
+	axlFormSetField(form, "inverted", nil)
+	when(dark && !axlFormGetField(form, "mkbitmap"), axlFormSetField(form, "inverted", t), axlFormSetField(form, "mkbitmapinvert", nil))
+	if(dark
+		axlFormMsg(form, "infomsg", "Dark background found, so Invert was turned on. The light parts become shapes.")
+		axlFormMsg(form, "infomsg", "The preview shows the traced outline that will be placed.")
+	)
+	dark
+))
+
+; v4.1: pre-processing is only needed when the image has more than two colours
+; (count read by ImageMagick, instead of parsing the bmp header in text mode).
+defun( logoMaker_needMkbitmap (form)
+ let((nColours)
+	nColours = or(caddr(form ->imgInfo), 256)
+	axlFormSetField(form, "mkbitmap", nColours > 2)
 ))
 
 defun( logoMaker_potraceDefaults (form)
@@ -429,6 +500,7 @@ defun( logoMaker_potraceDefaults (form)
 	axlFormSetField(form, "unitn", 10); Quantize output to 1/unit pixels.
 	axlFormSetField(form, "blacklevel", 0.5); Black/white cutoff in input file.
 	axlFormSetField(form, "inverted", nil); Invert bitmap off.
+	axlFormSetField(form, "curvetol", axlMKSConvert(0.02, "mm")); v4.1: max error when turning curves into straight pieces.
 )
 
 defun( logoMaker_check4plugins (@key form, potracePath, convertEXE)
@@ -461,20 +533,14 @@ defun( logoMaker_formAction (form)
 	mkBitmapUpdate =  axlFormGetField(form, "mkbitmapupdate")
 	case(form ->curField
 		("imagebrowse"
-			filters = '(("bmp", "Bitmap")("png", "PNG")("jpg", "Jpeg")("gif", "GIF")("tif", "TIFF"))
-			and(
-				extn = form ->extn
-				extn != caar(filters)
-				extn = assoc(extn, filters)
-				filters = cons(extn, remove(extn, filters)); Make the previously selected image type the default.
-			)
-			filters = mapcar(lambda((f), sprintf(nil, "%s files (*.%s)|*.%s" car(f), cadr(f), cadr(f))), mapcar('reverse, filters))
-			imageFile = axlDMFileBrowse(nil, nil, ?title "Select Image file", ?optFilters buildString(filters, "|"))
+			filters = strcat("Image files (png jpg gif bmp tif webp svg ...)|*.png;*.jpg;*.jpeg;*.jfif;*.gif;*.bmp;*.dib;*.tif;*.tiff;*.webp;*.svg;*.ico;*.heic;*.heif;*.avif;*.psd;*.tga;*.pcx;*.ppm;*.pgm;*.pbm;*.pdf;*.eps;*.ai;*.emf;*.wmf"
+				"|All files (*.*)|*.*")
+			imageFile = axlDMFileBrowse(nil, nil, ?title "Select Image file", ?optFilters filters)
 			logoMaker_checkImageFile(form, imageFile)
 		)
 		("imagefile", logoMaker_checkImageFile(form, value))
-		("mkbitmap", logoMaker_drawPbm(form))
-		("mkbitmapupdate", when(mkBitmap && mkBitmapUpdate, logoMaker_drawPbm(form)))
+		("mkbitmap", logoMaker_refresh(form))
+		("mkbitmapupdate", logoMaker_refresh(form))
 		("mkbitmapdefaults", logoMaker_mkBitmapDefaults(form), when(axlFormGetField(form, "mkbitmap") && mkBitmapUpdate, logoMaker_drawPbm(form)))
 		("mkbitmapinvert", when(mkBitmap && mkBitmapUpdate, logoMaker_drawPbm(form)))
 		("mkbitmaphipassfilter", axlFormSetFieldEditable(form, "mkbitmapfilterradius", value), when(mkBitmap && mkBitmapUpdate, logoMaker_drawPbm(form)))
@@ -485,7 +551,19 @@ defun( logoMaker_formAction (form)
 		("mkbitmapthreshold", when(mkBitmap && mkBitmapUpdate, logoMaker_drawPbm(form)))
 		("mkbitmaphelp", logoMaker_Help("Pre-processing Options"))
 
-		("potracedefaults", logoMaker_potraceDefaults(form))
+		("potracedefaults", logoMaker_potraceDefaults(form), logoMaker_refresh(form))
+		("imagetype", logoMaker_applyPreset(form), logoMaker_refresh(form))
+		("turnpolicy", logoMaker_refresh(form))
+		("turdsize", logoMaker_refresh(form))
+		("alphamax", logoMaker_refresh(form))
+		("longcurve", logoMaker_refresh(form))
+		("opttolerance", logoMaker_refresh(form))
+		("unitn", logoMaker_refresh(form))
+		("blacklevel", logoMaker_refresh(form))
+		("inverted", logoMaker_refresh(form))
+		("dotpitch", logoMaker_refresh(form))
+		("mindot", logoMaker_refresh(form))
+		("tips", logoMaker_Help("Getting Good Results"))
 		("potracehelp", logoMaker_Help("Tracing Options"))
 
 		("width"
@@ -494,6 +572,7 @@ defun( logoMaker_formAction (form)
 				axlFormSetField(form, "height", value / axlFormGetField(form, "width") * axlFormGetField(form, "height"))
 				axlFormSetField(form, "width", value)
 			)
+			when(logoMaker_isHalftone(form), logoMaker_refresh(form))
 		)
 		("height"
 			when(axlFormGetField(form, "aspectratio")
@@ -501,6 +580,7 @@ defun( logoMaker_formAction (form)
 				axlFormSetField(form, "width", value / axlFormGetField(form, "height") * axlFormGetField(form, "width"))
 				axlFormSetField(form, "height", value)
 			)
+			when(logoMaker_isHalftone(form), logoMaker_refresh(form))
 		)
 		("defaultsizes", logoMaker_setSizeFields(form))
 		("rotation", logoMaker_setDynamicsRotMir(form))
@@ -566,74 +646,100 @@ defun( logoMaker_validName (name, matchStr @optional returnBadCharacters)
 	result
 ))
 
-defun( logoMaker_drawPbm (form); Converts the pbm to a bmp using ImageMagick utility before displaying it on the form.
- let((bmpFileName, pbmFileName, mk_bmpFileName, cmd, fileParts, tmpFileName, thumbnailExists)
+; v4.1: the preview now shows the actual traced result (potrace's own rendering of the
+; outline, with the current settings), centred and with the right aspect ratio. A new
+; file name is used every time so the form never shows a stale picture.
+defun( logoMaker_drawPbm (form)
+ let((bmpFileName, traceIn, pgmFile, thumb, cmd, thumbnailExists)
 	bmpFileName = form ->bmpfile
 	when(bmpFileName && isFile(bmpFileName)
-		if(axlFormGetField(form, "mkbitmap") then
-			pbmFileName = logoMaker_mkbitmap(form, bmpFileName)
-			if(pbmFileName then
-				fileParts = axlDMFileParts(pbmFileName)
-				sprintf(mk_bmpFileName, "%s/%s.bmp", car(fileParts), cadr(fileParts))
-				sprintf(tmpFileName, "%s_tmp.bmp", cadr(fileParts))
-				sprintf(cmd, "%s \"%s\" -format bmp -strip -resize \"2400x2400\" \"BMP2:%s\"", logoMaker_q(form ->convertEXE), pbmFileName, mk_bmpFileName)
-				axlRunBatchDBProgram("convert", cmd, ?noUnload t, ?startMsg "Converting to suitable bmp for form display", ?silent t, ?noProgress t)
-				if(isFile(mk_bmpFileName) then
-					form ->tempFiles = unique(cons(mk_bmpFileName, form ->tempFiles))
-					sprintf(cmd, "%s \"%s\" -strip -resize \"1200x1200\" -extent \"1200x1200\" \"BMP2:%s\"", logoMaker_q(form ->convertEXE), pbmFileName, tmpFileName)
-					axlRunBatchDBProgram("convert", cmd, ?noUnload t, ?startMsg "Converting to suitable bmp for form display", ?silent t, ?noProgress t)
-					if(isFile(tmpFileName) then
-						axlFormSetField(form, "pbmthumbnail_small", tmpFileName)
-						axlFormSetField(form, "pbmthumbnail_big", tmpFileName)
-						form ->tempFiles = unique(cons(tmpFileName, form ->tempFiles))
-					 else
-						logoMaker_Help("ImageMagick bmp conversion failure")
-						axlFormMsg(form, "warnmsg", "ImageMagick conversion, from mkbitmap pbm file to bitmap for form display, failed")
-					)
-				 else
-					logoMaker_Help("ImageMagick bmp conversion failure")
-					axlFormMsg(form, "warnmsg", "ImageMagick conversion, from mkbitmap pbm file to intermediate bitmap for form display, failed")
-				); if
+		form ->thumbCount = (form ->thumbCount || 0) + 1
+		thumb = sprintf(nil, "%s/%s_lm_view%d.bmp", getWorkingDir(), form ->baseName, form ->thumbCount)
+		traceIn = if(logoMaker_isHalftone(form), form ->bmpfile, logoMaker_traceInput(form))
+		cond(
+		(logoMaker_isHalftone(form)
+			if(logoMaker_halftonePreview(form, thumb) then
+				axlFormSetField(form, "pbmthumbnail_small", thumb)
+				axlFormSetField(form, "pbmthumbnail_big", thumb)
+				when(form ->thumbFile && form ->thumbFile != thumb && isFile(form ->thumbFile), deleteFile(form ->thumbFile))
+				form ->thumbFile = thumb
+				form ->tempFiles = unique(cons(thumb, form ->tempFiles))
 			 else
-				logoMaker_Help("mkbitmap failure")
-				axlFormMsg(form, "warnmsg", "mkbitmap command failed")
+				axlFormMsg(form, "warnmsg", "Could not make the halftone preview")
 			)
-		 else
-			fileParts = axlDMFileParts(bmpFileName)
-			sprintf(tmpFileName, "%s_tmp.bmp", cadr(fileParts))
-			sprintf(cmd, "%s \"%s\" -strip -resize \"1200x1200\" -extent \"1200x1200\" \"BMP2:%s\"", logoMaker_q(form ->convertEXE), bmpFileName, tmpFileName)
-			axlRunBatchDBProgram("convert", cmd, ?noUnload t, ?startMsg "Converting to suitable bmp for form display", ?silent t, ?noProgress t)
-			if(isFile(tmpFileName) then
-				axlFormSetField(form, "pbmthumbnail_small", tmpFileName)
-				axlFormSetField(form, "pbmthumbnail_big", tmpFileName)
-				form ->tempFiles = unique(cons(tmpFileName, form ->tempFiles))
+		)
+		(traceIn
+			pgmFile = sprintf(nil, "%s/%s_lm_trace.pgm", getWorkingDir(), form ->baseName)
+			when(isFile(pgmFile), deleteFile(pgmFile))
+			cmd = sprintf(nil, "%s -b pgm %s -o \"%s\" \"%s\"", logoMaker_q(strcat(form ->potracePath, "/potrace")), logoMaker_potraceOptions(form), pgmFile, traceIn)
+			axlRunBatchDBProgram("potrace", cmd, ?noUnload t, ?startMsg "Tracing preview", ?silent t, ?noProgress t)
+			if(isFile(pgmFile)
+			 then form ->tempFiles = unique(cons(pgmFile, form ->tempFiles))
+			 else pgmFile = traceIn; potrace failed: at least show the bitmap it was given
+			)
+			cmd = strcat(logoMaker_q(form ->convertEXE), " \"", pgmFile, "\" -resize \"1240x760\" -background white -gravity center -extent \"1240x760\" -strip \"BMP2:", thumb, "\"")
+			axlRunBatchDBProgram("convert", cmd, ?noUnload t, ?startMsg "Updating preview", ?silent t, ?noProgress t)
+			if(isFile(thumb) then
+				axlFormSetField(form, "pbmthumbnail_small", thumb)
+				axlFormSetField(form, "pbmthumbnail_big", thumb)
+				when(form ->thumbFile && form ->thumbFile != thumb && isFile(form ->thumbFile), deleteFile(form ->thumbFile))
+				form ->thumbFile = thumb
+				form ->tempFiles = unique(cons(thumb, form ->tempFiles))
 			 else
 				logoMaker_Help("ImageMagick bmp conversion failure")
-				axlFormMsg(form, "warnmsg", "ImageMagick conversion, from original bitmap file to bitmap for form display, failed")
+				axlFormMsg(form, "warnmsg", "ImageMagick could not make the preview picture")
 			)
-			pbmFileName = bmpFileName
 		)
+		(t
+			logoMaker_Help("mkbitmap failure")
+			axlFormMsg(form, "warnmsg", "mkbitmap command failed")
+		)
+		); cond
 	); when
-	thumbnailExists = isFile(axlFormGetField(form, "pbmthumbnail_small"))
+	thumbnailExists = and(form ->thumbFile, isFile(form ->thumbFile))
 	axlFormSetFieldVisible(form, "noimage_small", if(thumbnailExists || !axlFormGetField(form, "viewadvancedoptions"), 0, 1))
 	axlFormSetFieldVisible(form, "pbmthumbnail_small", if(thumbnailExists && axlFormGetField(form, "viewadvancedoptions"), 1, 0))
-	thumbnailExists = isFile(axlFormGetField(form, "pbmthumbnail_big"))
 	axlFormSetFieldVisible(form, "noimage_big", if(thumbnailExists || axlFormGetField(form, "viewadvancedoptions"), 0, 1))
 	axlFormSetFieldVisible(form, "pbmthumbnail_big", if(thumbnailExists && !axlFormGetField(form, "viewadvancedoptions"), 1, 0))
-	pbmFileName
+	traceIn
 ))
+
+; The bitmap potrace should trace: the mkbitmap output when pre-processing is on, else the bmp.
+defun( logoMaker_traceInput (form)
+	if(axlFormGetField(form, "mkbitmap") logoMaker_mkbitmap(form, form ->bmpfile) form ->bmpfile)
+)
+
+; potrace tracing options from the form (size options are added by the caller).
+defun( logoMaker_potraceOptions (form)
+	sprintf(nil, "-z %s -t %d -a %2.2f %s -u %d -k %2.2f %s"
+		axlFormGetField(form, "turnpolicy"), axlFormGetField(form, "turdsize"), axlFormGetField(form, "alphamax")
+		if(axlFormGetField(form, "longcurve"), sprintf(nil, "-O %2.2f", axlFormGetField(form, "opttolerance")), "-n")
+		axlFormGetField(form, "unitn"), axlFormGetField(form, "blacklevel"), if(axlFormGetField(form, "inverted"), "-i", "")
+	)
+)
+
+; Redraw the preview after a setting change, when Live preview is on.
+defun( logoMaker_refresh (form)
+	when(form ->bmpfile && axlFormGetField(form, "mkbitmapupdate"), logoMaker_drawPbm(form))
+)
 
 defun( logoMaker_setSizeFields (form)
  let((bmpFileName, width, height, p, xPixels, yPixels)
 	bmpFileName = form ->bmpfile
 	when(bmpFileName && isFile(bmpFileName)
 		width = height = if(member(form ->designUnits, '("mils", "inches")), axlMKSConvert(1 "inches"), axlMKSConvert(25 "mm"))
-		p = infile(bmpFileName)
-		for(i, 1, 18, getc(p))
-		xPixels = charToInt(getc(p)) + 256 * charToInt(getc(p)) + 256**2 * charToInt(getc(p)) + 256**3 * charToInt(getc(p))
-		yPixels = charToInt(getc(p)) + 256 * charToInt(getc(p)) + 256**2 * charToInt(getc(p)) + 256**3 * charToInt(getc(p))
-		close(p)
-		if(xPixels >= yPixels, then height = yPixels / float(xPixels) * width, else width = xPixels / float(yPixels) * height)
+		if(form ->imgInfo then
+			xPixels = car(form ->imgInfo), yPixels = cadr(form ->imgInfo)
+		 else
+			p = infile(bmpFileName)
+			for(i, 1, 18, getc(p))
+			xPixels = charToInt(getc(p)) + 256 * charToInt(getc(p)) + 256**2 * charToInt(getc(p)) + 256**3 * charToInt(getc(p))
+			yPixels = charToInt(getc(p)) + 256 * charToInt(getc(p)) + 256**2 * charToInt(getc(p)) + 256**3 * charToInt(getc(p))
+			close(p)
+		)
+		when(xPixels > 0 && yPixels > 0
+			if(xPixels >= yPixels, then height = yPixels / float(xPixels) * width, else width = xPixels / float(yPixels) * height)
+		)
 	)
 	axlFormSetField(form, "width", width), axlFormSetField(form, "height", height)
 	foreach(field, '("width", "height", "defaultsizes", "createlogo"), axlFormSetFieldEditable(form, field, width))
@@ -666,6 +772,7 @@ defun( logoMaker_mkbitmap (form, bmpFile)
 	sprintf(cmd, "%s %s \"%s\" -o \"%s\"", logoMaker_q(strcat(form ->potracePath, "/mkbitmap")), options, bmpFile, bitmapOutFile)
 	and(
 		!numberp(axlRunBatchDBProgram("makebitmap", cmd, ?noUnload t, ?silent t, ?noProgress t))
+		isFile(bitmapOutFile)
 		form ->tempFiles = unique(cons(bitmapOutFile, form ->tempFiles))
 		bitmapOutFile
 	)
@@ -677,9 +784,7 @@ defun( logoMaker_create (form)
 	when(bitmapFile && isFile(bitmapFile)
 		symbolName = axlFormGetField(form, "symbolname")
 		when(!symbolName || symbolName == "", symbolName = "bitmaplogo")
-		when(axlFormGetField(form, "mkbitmap")
-			sprintf(bitmapFile, "%s/%s_mk.bmp", getWorkingDir(), cadr(axlDMFileParts(bitmapFile)))
-		)
+		unless(logoMaker_isHalftone(form), bitmapFile = logoMaker_traceInput(form)); runs mkbitmap with the current settings
 	)
 	when(bitmapFile && isFile(bitmapFile)
 		tad = axlMKSConvert(1, "mils")
@@ -687,7 +792,7 @@ defun( logoMaker_create (form)
 		when(axlDesignType(nil) == "LAYOUT"
 			symDef = axlDBCreateSymDefSkeleton('("TEMPLOGO", "format"), list(-tad:-tad, x:y))
 		)
-		shapes = logoMaker_createSym(form, bitmapFile, ?symbol symDef)
+		shapes = if(logoMaker_isHalftone(form), logoMaker_createDots(form, ?symbol symDef), logoMaker_createSym(form, bitmapFile, ?symbol symDef))
 		axlSetDynamicsRotation(0)
 		axlSetDynamicsMirror(nil)
 		axlDynamicsObject(symDef || shapes, 0:0)
@@ -730,12 +835,10 @@ defun( logoMaker_create (form)
 							car(axlDBCreateSymbolSkeleton(list(symbolName, "format"), pt, mirror, rot, nil))
 						)
 					)
-					bmpFile = if(axlFormGetField(form, "mkbitmap")
-						then sprintf(nil, "%s/%s.bmp", getWorkingDir(), cadr(axlDMFileParts(bitmapFile)))
-						else bitmapFile
-					)
-					when(bmpFile && isFile(bmpFile)
-						logoMaker_createSym(form, bmpFile, ?symbol sym, ?location pt, ?angle float(rot), ?mirror mirror)
+					bmpFile = bitmapFile
+					cond(
+						(logoMaker_isHalftone(form), logoMaker_createDots(form, ?symbol sym, ?location pt, ?angle float(rot), ?mirror mirror))
+						(bmpFile && isFile(bmpFile), logoMaker_createSym(form, bmpFile, ?symbol sym, ?location pt, ?angle float(rot), ?mirror mirror))
 					)
 					when(axlFormGetField(form, "fixed"), axlDBAddProp(sym, list("FIXED" t)))
 				)
@@ -759,26 +862,27 @@ defun( logoMaker_mirror (form)
 	logoMaker_setDynamicsRotMir(form)
 )
 
+; v4.1 outline improvements:
+;  - curves are split into as many straight pieces as needed to stay within "Curve accuracy"
+;    (was always 9 pieces, too coarse on big curves and wasteful on tiny ones)
+;  - the first point after each curve start is no longer dropped
+;  - points closer together than a tiny step are merged (avoids zero-length segments)
+;  - every outline is closed exactly on its first point
+;  - an outline that Allegro refuses no longer breaks the next one; failures are counted and reported
 defun( logoMaker_createSym (form, bitmapFile @key symbol, (location 0:0), (angle 0.0), mirror)
- let((x0, y0, turnPolicy, turdSize, alphaMax, longCurve, unitN, blackLevel, inverted, layer
-			logoWidth, logoHeight, options, cmd, svgFile, p, ln, data, width, height, (scaleX 1), (scaleY 1)
-			pathEnd, void, dx, dy, ch1, x1, y1, x, y, ptR, rpath, oShape, pt1, pt2, pt3, pt4, xb, yb, xc, yc, pts, shapes)
+ let((x0, y0, layer, logoWidth, logoHeight, cmd, svgFile, p, ln, data, width, height, (scaleX 1), (scaleY 1)
+			pathEnd, void, dx, dy, ch1, x1, y1, x, y, ptR, rpath, oShape, pt1, pt2, pt3, pt4, xb, yb, xc, yc, pts, shapes
+			tolDesign, tolPath, (nShapes 0), (nVoids 0), (nFail 0))
 	x0 = car(location), y0 = cadr(location)
-	turnPolicy = axlFormGetField(form, "turnpolicy"); string
-	turdSize = axlFormGetField(form, "turdsize"); integer
-	alphaMax = axlFormGetField(form, "alphamax"); real
-	longCurve = if(axlFormGetField(form, "longcurve"), sprintf(nil, "-O %2.2f", axlFormGetField(form, "opttolerance")), "-n")
-	unitN = axlFormGetField(form, "unitn"); integer
-	blackLevel = axlFormGetField(form, "blacklevel")
-	inverted = if(axlFormGetField(form, "inverted"), "-i", "")
 	layer = strcat(axlFormGetField(form, "class"), "/", axlFormGetField(form, "subclass"))
+	tolDesign = axlFormGetField(form, "curvetol")
+	unless(floatp(tolDesign) && tolDesign > 0, tolDesign = axlMKSConvert(0.02, "mm"))
+	logoMaker_minStep = tolDesign / 10.0
 	sprintf(logoWidth, "%gmm", axlMKSConvert(axlFormGetField(form, "width"), form ->designUnits, "mm"))
 	sprintf(logoHeight, "%gmm", axlMKSConvert(axlFormGetField(form, "height"), form ->designUnits, "mm"))
 	sprintf(svgFile, "%s.svg", cadr(axlDMFileParts(bitmapFile)))
-	sprintf(options "-z %s -t %d -a %2.2f %s -u %d -k %2.2f %s -W %s -H %s"; -A %d
-		turnPolicy, turdSize, alphaMax, longCurve, unitN, blackLevel, inverted, logoWidth, logoHeight)
-	sprintf(cmd, "%s -s -o \"%s\" %s \"%s\"", logoMaker_q(strcat(form ->potracePath, "/potrace")), svgFile, options, bitmapFile)
-	if(!numberp(axlRunBatchDBProgram("potrace", cmd, ?noUnload t, ?silent t, ?noProgress t)) then
+	sprintf(cmd, "%s -s -o \"%s\" %s -W %s -H %s \"%s\"", logoMaker_q(strcat(form ->potracePath, "/potrace")), svgFile, logoMaker_potraceOptions(form), logoWidth, logoHeight, bitmapFile)
+	if(!numberp(axlRunBatchDBProgram("potrace", cmd, ?noUnload t, ?silent t, ?noProgress t)) && isFile(svgFile) then
 		form ->tempFiles = unique(cons(svgFile, form ->tempFiles))
 		p = axlDMOpenFile("MISC", svgFile, "r")
 		while(ln = logoMaker_fixEol(gets(ln, p))
@@ -799,7 +903,9 @@ defun( logoMaker_createSym (form, bitmapFile @key symbol, (location 0:0), (angle
 				(substring(ln, 1, 9) == "<path d=\""
 					data = parseString(substring(ln, 10), " \"/>\n")
 					while(substring(ln, -4) != "\"/>\n", ln = logoMaker_fixEol(gets(ln, p)), nconc(data, parseString(ln " \"/>\n")))
+					tolPath = tolDesign / abs(PtsToUnits(1.0) * scaleX)
 					pathEnd = void = nil
+					oShape = nil
 					while(data
 						when(pathEnd, void = t)
 						dx = car(data), dy = cadr(data), data = cddr(data)
@@ -808,15 +914,11 @@ defun( logoMaker_createSym (form, bitmapFile @key symbol, (location 0:0), (angle
 						unless(ch1 == "-" || numberp(readstring(ch1)), dx = substring(dx, 2), cmd = ch1)
 						dx = readstring(dx), dy = readstring(dy)
 						cond(
-							(cmd == "M"
-								x1 = x = dx, y1 = y = dy
-								ptR = axlGeoRotatePt(angle, x0 + PtsToUnits(x) * scaleX:y0 + PtsToUnits(y) * scaleY, x0:y0); [mirror]
+							(cmd == "M" || cmd == "m"
+								if(cmd == "M" then x1 = x = dx, y1 = y = dy else x1 = x = x + dx, y1 = y = y + dy)
+								ptR = axlGeoRotatePt(angle, x0 + PtsToUnits(x) * scaleX:y0 + PtsToUnits(y) * scaleY, x0:y0)
 								rpath = axlPathStart(list(ptR))
-							)
-							(cmd == "m"
-								x1 = x = x + dx, y1 = y = y + dy
-								ptR = axlGeoRotatePt(angle, x0 + PtsToUnits(x) * scaleX:y0 + PtsToUnits(y) * scaleY, x0:y0); [mirror]
-								rpath = axlPathStart(list(ptR))
+								logoMaker_firstPt = logoMaker_lastPt = ptR
 							)
 							(cmd == "c"
 								pt1 = x:y, xb = x + dx, yb = y + dy, pt2 = xb:yb
@@ -825,37 +927,189 @@ defun( logoMaker_createSym (form, bitmapFile @key symbol, (location 0:0), (angle
 								dx = readstring(car(data)), dy = cadr(data), data = cddr(data)
 								pathEnd = and(substring(dy, -1) == "z", dy = substring(dy, 1, strlen(dy) - 1))
 								dy = readstring(dy), x = x + dx, y = y + dy, pt4 = x:y
-								pts = BezierToPath(pt1, pt2, pt3, pt4)
-								foreach(pt, cdr(pts)
-									ptR = axlGeoRotatePt(angle, x0 + PtsToUnits(car(pt)) * scaleX:y0 + PtsToUnits(cadr(pt)) * scaleY, , x0:y0)
-									axlPathLine(rpath, nil, ptR)
+								pts = BezierToPath(pt1, pt2, pt3, pt4, logoMaker_bezierSegs(pt1, pt2, pt3, pt4, tolPath))
+								foreach(pt, pts
+									ptR = axlGeoRotatePt(angle, x0 + PtsToUnits(car(pt)) * scaleX:y0 + PtsToUnits(cadr(pt)) * scaleY, x0:y0)
+									logoMaker_pathLine(rpath, ptR)
 								)
 							)
 							(cmd == "l"
 								x = x + dx, y = y + dy
 								ptR = axlGeoRotatePt(angle, x0 + PtsToUnits(x) * scaleX:y0 + PtsToUnits(y) * scaleY, x0:y0)
-								axlPathLine(rpath, nil, ptR)
+								logoMaker_pathLine(rpath, ptR)
 							)
 							(t, warn("Character '%s' in svg file not recognised\n", cmd), x = x + dx, y = y + dy)
 						)
 						when(pathEnd
-							unless(x == x1 && y == y1
-								ptR = axlGeoRotatePt(angle, x0 + PtsToUnits(x1) * scaleX:y0 + PtsToUnits(y1) * scaleY, x0:y0)
-								axlPathLine(rpath, nil, ptR)
+							unless(equal(logoMaker_lastPt, logoMaker_firstPt), axlPathLine(rpath, nil, logoMaker_firstPt))
+							if(void then
+								if(oShape && axlDBCreateVoid(oShape, rpath), nVoids = nVoids + 1, nFail = nFail + 1)
+							 else
+								oShape = axlDBCreateOpenShape(rpath, t, layer, nil, symbol)
+								if(oShape, nShapes = nShapes + 1, nFail = nFail + 1)
 							)
-							if(void, axlDBCreateVoid(oShape, rpath), oShape = axlDBCreateOpenShape(rpath, t, layer, nil, symbol))
 						)
 					); while data
-					shapes = cons(car(axlDBCreateCloseShape(oShape)), shapes)
+					when(oShape, shapes = cons(car(axlDBCreateCloseShape(oShape)), shapes))
 				);path
 			)
 		)
 		axlDMClose(p)
+		if(nFail > 0
+		 then axlMsgPut("Logo Maker: %d shapes, %d holes. %d outlines could not be made - try a larger size or a bigger Speckle Size.", nShapes, nVoids, nFail)
+		 else axlMsgPut("Logo Maker: %d shapes, %d holes.", nShapes, nVoids)
+		)
 	 else
 		logoMaker_Help("potrace failure")
 		axlFormMsg(form, "warnmsg", "potrace command failed")
 	)
 	shapes
+))
+
+; Add a point to the outline unless it is (almost) the same as the previous one.
+defun( logoMaker_pathLine (rpath, pt)
+	unless(logoMaker_lastPt && abs(car(pt) - car(logoMaker_lastPt)) < logoMaker_minStep && abs(cadr(pt) - cadr(logoMaker_lastPt)) < logoMaker_minStep
+		axlPathLine(rpath, nil, pt)
+		logoMaker_lastPt = pt
+	)
+)
+
+; How many straight pieces keep a cubic Bezier within tol of the true curve (Wang's formula).
+defun( logoMaker_bezierSegs (p1, p2, p3, p4, tol)
+ let((ax, ay, bx, by, m, n)
+	ax = car(p1) - 2 * car(p2) + car(p3), ay = cadr(p1) - 2 * cadr(p2) + cadr(p3)
+	bx = car(p2) - 2 * car(p3) + car(p4), by = cadr(p2) - 2 * cadr(p3) + cadr(p4)
+	m = max(sqrt(ax * ax + ay * ay), sqrt(bx * bx + by * by))
+	n = if(tol > 0, ceiling(sqrt(0.75 * m / tol)), 10)
+	max(1, min(n, 64))
+))
+
+;----------------------------------------------------------------------------
+; v4.1 halftone mode for photos: a grid of round dots whose size follows the image's darkness.
+;----------------------------------------------------------------------------
+defun( logoMaker_isHalftone (form) axlFormGetField(form, "imagetype") == "Photo - halftone dots")
+
+; Reads a plain (P2) pgm. Returns list(width height maxval pixelStrings) or nil.
+defun( logoMaker_readPgm (file)
+ let((p, ln, toks)
+	when(file && isFile(file) && (p = infile(file))
+		while(gets(ln, p), unless(substring(ln, 1, 1) == "#", toks = append(toks, parseString(ln, " \t\r\n"))))
+		close(p)
+	)
+	when(car(toks) == "P2" && length(toks) > 4
+		list(atoi(cadr(toks)), atoi(caddr(toks)), atoi(cadddr(toks)), nthcdr(4, toks))
+	)
+))
+
+; List of (x y diameter) in design units, origin bottom-left of the logo.
+defun( logoMaker_halftoneDots (form)
+ let((width, height, pitch, minDot, cols, rows, pgm, cmd, img, maxVal, i, d, dia, dots, invert)
+	width = axlFormGetField(form, "width"), height = axlFormGetField(form, "height")
+	pitch = axlFormGetField(form, "dotpitch"), minDot = axlFormGetField(form, "mindot") || 0
+	invert = axlFormGetField(form, "mkbitmapinvert") || axlFormGetField(form, "inverted")
+	when(form ->bmpfile && width && height && pitch && pitch > 0
+		cols = max(1, round(width / pitch)), rows = max(1, round(height / pitch))
+		if(cols * rows > 40000 then
+			axlFormMsg(form, "warnmsg", "Too many dots (over 40000). Make the Dot pitch bigger.")
+		 else
+			pgm = sprintf(nil, "%s/%s_lm_dots.pgm", getWorkingDir(), form ->baseName)
+			when(isFile(pgm), deleteFile(pgm))
+			cmd = sprintf(nil, "%s \"%s\" -colorspace Gray -auto-level -resize \"%dx%d!\" -depth 8 -compress none \"PGM:%s\"", logoMaker_q(form ->convertEXE), form ->bmpfile, cols, rows, pgm)
+			axlRunBatchDBProgram("convert", cmd, ?noUnload t, ?silent t, ?noProgress t)
+			form ->tempFiles = unique(cons(pgm, form ->tempFiles))
+			when(img = logoMaker_readPgm(pgm)
+				maxVal = max(1, caddr(img)), i = 0
+				foreach(v, cadddr(img)
+					d = atoi(v) / float(maxVal)
+					unless(invert, d = 1.0 - d); dark pixel = big dot
+					dia = min(pitch * sqrt(4.0 * d / 3.14159265), pitch * 0.95)
+					when(dia > 0 && dia >= minDot
+						dots = cons(list((mod(i, cols) + 0.5) * pitch, (rows - i / cols - 0.5) * pitch, dia), dots)
+					)
+					i = i + 1
+				)
+			)
+		)
+	)
+	dots
+))
+
+; Preview: write the dots as an ImageMagick MVG drawing (built into every ImageMagick,
+; unlike SVG which needs an extra library) and render it as the form's picture.
+defun( logoMaker_halftonePreview (form, thumb)
+ let((dots, width, height, sc, ox, oy, mvg, p, cx, cy, r, cmd)
+	dots = logoMaker_halftoneDots(form)
+	width = axlFormGetField(form, "width"), height = axlFormGetField(form, "height")
+	mvg = sprintf(nil, "%s/%s_lm_dots.mvg", getWorkingDir(), form ->baseName)
+	when(width && height && width > 0 && height > 0 && (p = outfile(mvg, "w"))
+		sc = min(1240.0 / width, 760.0 / height)
+		ox = (1240.0 - width * sc) / 2.0, oy = (760.0 - height * sc) / 2.0
+		fprintf(p, "viewbox 0 0 1240 760\nfill white\nrectangle 0,0 1240,760\nfill black\n")
+		foreach(dot, dots
+			cx = ox + car(dot) * sc, cy = oy + (height - cadr(dot)) * sc, r = caddr(dot) / 2.0 * sc
+			fprintf(p, "circle %2.2f,%2.2f %2.2f,%2.2f\n", cx, cy, cx + r, cy)
+		)
+		close(p)
+		form ->tempFiles = unique(cons(mvg, form ->tempFiles))
+		cmd = strcat(logoMaker_q(form ->convertEXE), " \"MVG:", mvg, "\" -strip \"BMP2:", thumb, "\"")
+		axlRunBatchDBProgram("convert", cmd, ?noUnload t, ?startMsg "Updating preview", ?silent t, ?noProgress t)
+		axlFormMsg(form, "infomsg", sprintf(nil, "%d dots", length(dots)))
+	)
+	isFile(thumb)
+))
+
+; Place the dots as filled round shapes.
+defun( logoMaker_createDots (form @key symbol, (location 0:0), (angle 0.0), mirror)
+ let((layer, x0, y0, c, r, path, shape, shapes)
+	layer = strcat(axlFormGetField(form, "class"), "/", axlFormGetField(form, "subclass"))
+	x0 = car(location), y0 = cadr(location)
+	foreach(dot, logoMaker_halftoneDots(form)
+		c = axlGeoRotatePt(angle, x0 + car(dot) * if(mirror, -1, 1):y0 + cadr(dot), x0:y0)
+		r = caddr(dot) / 2.0
+		path = axlPathStart(list(car(c) + r:cadr(c)))
+		axlPathArcCenter(path, 0.0, car(c) + r:cadr(c), nil, c)
+		shape = axlDBCreateShape(path, t, layer, nil, symbol)
+		when(listp(shape), shape = car(shape))
+		when(shape, shapes = cons(shape, shapes))
+	)
+	axlMsgPut("Logo Maker: %d halftone dots.", length(shapes))
+	shapes
+))
+
+; Image type presets. Everything stays adjustable under "View advanced options".
+defun( logoMaker_applyPreset (form)
+ let((type)
+	type = axlFormGetField(form, "imagetype")
+	cond(
+		(type == "Logo or text"
+			logoMaker_needMkbitmap(form)
+			axlFormSetField(form, "mkbitmaphipassfilter", nil)
+			axlFormSetField(form, "mkbitmapthreshold", 0.45)
+			axlFormSetField(form, "turdsize", 2)
+		)
+		(type == "Drawing or scan"
+			axlFormSetField(form, "mkbitmap", t)
+			axlFormSetField(form, "mkbitmaphipassfilter", t)
+			axlFormSetField(form, "mkbitmapfilterradius", 4)
+			axlFormSetField(form, "mkbitmapthreshold", 0.45)
+			axlFormSetField(form, "turdsize", 2)
+		)
+		(type == "Photo - outline"
+			axlFormSetField(form, "mkbitmap", t)
+			axlFormSetField(form, "mkbitmaphipassfilter", t)
+			axlFormSetField(form, "mkbitmapfilterradius", 40)
+			axlFormSetField(form, "mkbitmapthreshold", 0.48)
+			axlFormSetField(form, "turdsize", 20)
+		)
+	)
+	axlFormSetFieldEditable(form, "mkbitmapfilterradius", axlFormGetField(form, "mkbitmaphipassfilter"))
+	logoMaker_setTypeVisibility(form)
+))
+
+defun( logoMaker_setTypeVisibility (form)
+ let((vis)
+	vis = if(logoMaker_isHalftone(form), 1, 0)
+	foreach(field, '("dotpitch" "dotpitch_title" "dotpitchUnits" "mindot" "mindot_title" "mindotUnits"), axlFormSetFieldVisible(form, field, vis))
 ))
 
 defun( logoMaker_Help (section @optional header)
@@ -1125,11 +1379,48 @@ defun( logoMaker_helpTxt ()
 				"				eg. C:\\utils\\ImageMagick\\ImageMagick-6.5.1-3"
 			)
 		)
+		list("Getting Good Results", "Tips for good results"
+			list(
+				"1. Pick the Image type first. The preview always shows the outline that will be placed."
+				""
+				"Logo or text"
+				"	Solid shapes. Use the cleanest, largest version of the logo you have (PNG or SVG"
+				"	is best, a small JPG gives fuzzy edges). Transparent backgrounds are fine."
+				"	A light logo on a dark background is detected and inverted automatically."
+				""
+				"Drawing or scan"
+				"	Line art, sketches and scanned paper. The high pass filter evens out shading"
+				"	and paper colour."
+				""
+				"Photo - outline"
+				"	Turns a photo into a black and white stencil (like a rubber stamp). Faces and"
+				"	objects with good contrast work best. If it looks too dark or too light, open"
+				"	advanced options and change Bilevel Conversion Threshold (0.40 - 0.55)."
+				"	Raise Speckle Size to remove small specks."
+				""
+				"Photo - halftone dots"
+				"	Turns a photo into a grid of round dots, like a newspaper picture. Keeps soft"
+				"	shading that the stencil loses. Dot pitch is the grid spacing; Smallest dot"
+				"	drops dots your board house cannot print. For silkscreen keep Smallest dot at"
+				"	or above the minimum line width (often 0.1 - 0.15 mm / 4 - 6 mil)."
+				""
+				"2. Size matters. Silkscreen cannot print details finer than about 0.15 mm."
+				"	Details that look fine on screen may vanish or fill in on the board."
+				"	Make the logo bigger, or raise Speckle Size, if fine details matter."
+				""
+				"3. Curve Accuracy (advanced) sets how closely the outline follows curves."
+				"	Smaller values give smoother curves but more points (slower Allegro, bigger files)."
+				""
+				"4. If some outlines cannot be made into shapes, Allegro's command window says how"
+				"	many. Usually they are tiny specks: raise Speckle Size or make the logo bigger."
+			)
+		)
 		list("Valid Image Types", nil
 			list(
-				"Over 100 bitmap image types (such as jpeg and gif) can be processed."
-				"However, this image type could not be converted to a bitmap."
-				"Try opening the file in a graphics tool and saving it as a simple bitmap."
+				"Over 100 image types can be read (PNG, JPG, GIF, BMP, TIF, WEBP, SVG, ICO, HEIC, PSD ...)."
+				"PDF, EPS and AI files also need Ghostscript installed."
+				"However, this file could not be read as an image."
+				"Try opening the file in a graphics tool and saving it as PNG."
 			)
 		)
 		list("mkbitmap failure", nil
@@ -1170,12 +1461,10 @@ defun( BezierPt (a, b, c, d, dt) ;Evaluate a point on a bezier-curve. dt between
 	Lerp(abbc, bccd, dt); point on the bezier-curve
 ))
 
+; Points along a cubic Bezier at t = 1/n, 2/n ... 1 (the start point is already on the path).
 defun( BezierToPath (pt1 pt2 pt3 pt4 @optional (n 10))
- let((dt, pts)
-	for(i, 1, n - 1
-		dt = i / float(n - 1)
-		pts = cons(BezierPt(pt1, pt2, pt3, pt4, dt), pts)
-	)
+ let((pts)
+	for(i, 1, n, pts = cons(BezierPt(pt1, pt2, pt3, pt4, i / float(n)), pts))
 	reverse(pts)
 ))
 

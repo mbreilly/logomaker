@@ -37,11 +37,25 @@ On Linux, install the `potrace` and `imagemagick` packages and do steps 1 and 2.
 
 ## Using it
 
-- Open a board, or a symbol in the symbol editor. Then run Logo Maker and pick an image.
-- Set the width and height, and the class and subclass. The default is PACKAGE GEOMETRY / SILKSCREEN_TOP.
-- Press **Place Logo** and click where the logo should go. Right-click for Rotate, Mirror and Done.
-- Solid logos trace best with **Pre-process** on and the high-pass filter off, which is the default. Turn the high-pass filter on for scanned line drawings.
-- If an image has a transparent background, Logomaker puts it on white first.
+1. Open a board, or a symbol in the symbol editor, and run **Tools > Logo Maker...**.
+2. Pick an image. You can use any common format: PNG, JPG, GIF, BMP, TIF, WEBP, SVG, HEIC, PSD and more. PDF, EPS and AI files also need Ghostscript.
+3. Choose the **Image type**:
+
+| Image type | Use it for | What you get |
+|---|---|---|
+| Logo or text | Solid logos, lettering | Clean filled shapes. A light logo on a dark background is inverted automatically. |
+| Drawing or scan | Line art, sketches, scanned paper | Lines kept, uneven paper shading removed |
+| Photo - outline | Faces, objects, scenes | A black-and-white stencil, like a rubber stamp |
+| Photo - halftone dots | Photos where soft shading matters | A grid of round dots sized by darkness, like a newspaper photo |
+
+4. The preview shows the exact outline that will be placed, and it updates as you change settings.
+5. Set the width and height, and the class and subclass. The default is PACKAGE GEOMETRY / SILKSCREEN_TOP.
+6. Press **Place Logo** and click where the logo should go. Right-click for Rotate, Mirror and Done. The command window reports how many shapes were made.
+
+Press **Tips** in the form for advice on getting good results. In short:
+- Start from the largest, cleanest image you have.
+- Silkscreen can't print details much finer than 0.15 mm (6 mil), so make the logo bigger or raise **Speckle Size** to drop specks.
+- For halftone dots, keep **Smallest dot** at or above your board house's minimum silkscreen line width.
 
 ## Troubleshooting
 
@@ -53,15 +67,26 @@ On Linux, install the `potrace` and `imagemagick` packages and do steps 1 and 2.
 
 ## What changed in 4.1
 
+**Results**
+- Adds image type presets, including two photo modes: a stencil outline and halftone dots. The old default high-pass filter turned solid logos and photos into faint hollow outlines.
+- The preview shows the real traced result, centred at the correct aspect ratio. It never shows a stale picture, and it updates live.
+- Curves are split into straight pieces to a set **Curve Accuracy** rather than a fixed 9 pieces per curve. Curves come out smoother, with about 6x fewer points on photos and logos, so Allegro stays fast.
+- The first point of every curve is no longer dropped, and near-duplicate points are merged.
+- Outlines that Allegro rejects no longer break the next outline. They are counted and reported.
+- Transparent PNGs used to trace as blank. They are now placed on white first.
+- A light logo on a dark background is detected and inverted automatically.
+- The point that closes each outline no longer ignores the placement location.
+
+**Input**
+- Reads any format ImageMagick reads, and accepts any file name, including dots and brackets.
+- Uses the first frame of an animated GIF.
+- No longer overwrites and then deletes a user's own `<name>.bmp` sitting next to the image.
+
+**Install**
 - Finds potrace and ImageMagick on its own, so environment variables are optional.
 - Adds **Logo Maker...** to the Tools menu.
 - Adds a one-click Windows installer that leaves your existing `allegro.ilinit` intact.
 - Quotes program paths that contain spaces, such as `C:\Program Files\...`.
-- Fixes transparent PNGs, which used to trace as blank. They are now placed on white first.
-- No longer overwrites and then deletes a user's own `<name>.bmp` sitting next to the image.
-- Fixes the point that closes each outline, which ignored the placement location.
-- Accepts PNG and TIF images, and uses the first frame of an animated GIF.
-- Turns the high-pass filter off by default, because it hollowed out solid logos.
 - Makes the SVG reader handle Windows (CRLF) line endings.
 
 ## Credits
