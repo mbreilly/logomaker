@@ -330,7 +330,10 @@ defun( logoMaker_addMenu (@rest args)
 	)
 	nil
 ))
-when(isCallable('axlTriggerSet), axlTriggerSet('menu, 'logoMaker_addMenu))
+; Register once, even if allegro.ilinit loads this file twice (e.g. a load-all-.il loop plus a load line).
+unless(boundp('logoMaker_menuTrigger) && logoMaker_menuTrigger
+	when(isCallable('axlTriggerSet), axlTriggerSet('menu, 'logoMaker_addMenu), logoMaker_menuTrigger = t)
+)
 
 defun( logoMaker_mkBitmapDefaults (form)
 	logoMaker_needMkbitmap(form)

@@ -6,7 +6,7 @@ It uses two free tools:
 - [potrace](https://potrace.sourceforge.net) 1.16 for Windows x64. It is included in [`potrace/`](potrace) under the GPL; see `potrace/COPYING`.
 - [ImageMagick](https://imagemagick.org). It is not included. The installer opens the download page if ImageMagick is missing.
 
-It has been tested with Allegro / OrCAD PCB Editor 17.2 and 17.4 on Windows 10.
+Earlier versions were used with Allegro / OrCAD PCB Editor 17.2 and 17.4. Version 4.1 is verified to load in Allegro X 25.1 on Windows 11, with ImageMagick 6.8 and potrace 1.11.
 
 ## Install (Windows)
 
@@ -19,7 +19,7 @@ It has been tested with Allegro / OrCAD PCB Editor 17.2 and 17.4 on Windows 10.
 The installer:
 - copies `logoMaker_public.il` into your `pcbenv` folder
 - copies potrace and mkbitmap into `pcbenv\potrace`
-- adds `load("logoMaker_public.il")` to `allegro.ilinit`. It keeps anything already in that file and saves a backup as `allegro.ilinit.bak`.
+- adds `load("logoMaker_public.il")` to `allegro.ilinit`, unless it already loads it (or loads every `.il` file in the folder). It keeps anything already in that file and saves a backup as `allegro.ilinit.bak`.
 - checks for ImageMagick
 - optionally installs AI line art: copies `tools/lineart.py` to `pcbenv\logomaker-tools`, installs `onnxruntime pillow numpy` with pip, and downloads the 17 MB [Informative Drawings](https://github.com/carolineec/informative-drawings) model (MIT licence)
 
