@@ -42,7 +42,7 @@ jobs:
         run: |
           mkdir -p dist/Logomaker
           cp -r logoMaker_public.il Install-Logomaker.bat README.md potrace tools dist/Logomaker/
-          cd dist && zip -qr -X "Logomaker-${GITHUB_REF_NAME}.zip" Logomaker
+          cd dist && zip -qr -X "Logomaker-${GITHUB_REF_NAME}.zip" Logomaker -x "*__pycache__*"
       - uses: actions/upload-artifact@v4
         with:
           name: Logomaker-${{ github.ref_name }}

@@ -1,3 +1,4 @@
 ImageMagick-*.exe
 dist/
 *.zip
+__pycache__/
