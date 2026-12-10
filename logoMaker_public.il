@@ -1123,7 +1123,7 @@ defun( logoMaker_runLineArt (form, imageFile, baseName)
 	when(form ->lineArtCmd
 		out = sprintf(nil, "%s/%s_lm_ai.png", getWorkingDir(), baseName)
 		when(isFile(out), deleteFile(out))
-		cmd = sprintf(nil, "%s \"%s\" -o \"%s\"", form ->lineArtCmd, imageFile, out)
+		cmd = sprintf(nil, "%s \"%s\" -o \"%s\" --strength 1.5", form ->lineArtCmd, imageFile, out)
 		axlRunBatchDBProgram("lineart", cmd, ?noUnload t, ?startMsg "Making AI line art (a few seconds)", ?silent t, ?noProgress t)
 		when(isFile(out)
 			form ->tempFiles = unique(cons(out, form ->tempFiles))
@@ -1154,7 +1154,7 @@ defun( logoMaker_applyPreset (form)
 			; the AI step already produced clean dark lines on white: trace it like a drawing
 			axlFormSetField(form, "mkbitmap", t)
 			axlFormSetField(form, "mkbitmaphipassfilter", nil)
-			axlFormSetField(form, "mkbitmapthreshold", 0.6)
+			axlFormSetField(form, "mkbitmapthreshold", 0.8); its lines are thin and light grey: 0.45 would drop them
 			axlFormSetField(form, "turdsize", 5)
 		)
 		(type == "Photo - outline"

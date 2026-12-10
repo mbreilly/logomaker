@@ -19,21 +19,7 @@ if not "!ANSWER!"=="" set "PCBENV=!ANSWER!"
 if not exist "%PCBENV%" mkdir "%PCBENV%"
 if not exist "%PCBENV%" (
   echo  ERROR: could not create "%PCBENV%".
-  goto :findIM
-rem Sets IMFOUND to a folder holding magick.exe or ImageMagick's convert.exe (never Windows' own convert.exe).
-set "IMFOUND="
-if defined MAGICK_HOME if exist "%MAGICK_HOME%\convert.exe" set "IMFOUND=%MAGICK_HOME%"
-if defined MAGICK_HOME if exist "%MAGICK_HOME%\magick.exe" set "IMFOUND=%MAGICK_HOME%"
-for %%R in ("%ProgramFiles%" "%ProgramW6432%" "C:\utils" "C:\utils\ImageMagick") do (
-  if not defined IMFOUND for /d %%D in ("%%~R\ImageMagick-*") do (
-    if exist "%%D\magick.exe" set "IMFOUND=%%D"
-    if exist "%%D\convert.exe" if not defined IMFOUND set "IMFOUND=%%D"
-  )
-)
-if not defined IMFOUND for /f "delims=" %%P in ('where magick.exe 2^>nul') do if not defined IMFOUND set "IMFOUND=%%~dpP"
-exit /b 0
-
-:fail
+  goto :fail
 )
 
 rem ---- 2. Copy the SKILL program ----
@@ -120,6 +106,20 @@ echo.
 echo  Done. Start Allegro and use  Tools ^> Logo Maker...  or type  logomaker  in the command window.
 echo.
 pause
+exit /b 0
+
+:findIM
+rem Sets IMFOUND to a folder holding magick.exe or ImageMagick's convert.exe (never Windows' own convert.exe).
+set "IMFOUND="
+if defined MAGICK_HOME if exist "%MAGICK_HOME%\convert.exe" set "IMFOUND=%MAGICK_HOME%"
+if defined MAGICK_HOME if exist "%MAGICK_HOME%\magick.exe" set "IMFOUND=%MAGICK_HOME%"
+for %%R in ("%ProgramFiles%" "%ProgramW6432%" "C:\utils" "C:\utils\ImageMagick") do (
+  if not defined IMFOUND for /d %%D in ("%%~R\ImageMagick-*") do (
+    if exist "%%D\magick.exe" set "IMFOUND=%%D"
+    if exist "%%D\convert.exe" if not defined IMFOUND set "IMFOUND=%%D"
+  )
+)
+if not defined IMFOUND for /f "delims=" %%P in ('where magick.exe 2^>nul') do if not defined IMFOUND set "IMFOUND=%%~dpP"
 exit /b 0
 
 :fail
