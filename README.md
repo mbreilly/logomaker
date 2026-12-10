@@ -21,7 +21,7 @@ The installer:
 - copies potrace and mkbitmap into `pcbenv\potrace`
 - adds a `load("<pcbenv>/logoMaker_public.il")` line (full path) to `allegro.ilinit`, unless it already loads it or loads every `.il` file in the folder. It keeps anything already in that file and saves a backup as `allegro.ilinit.bak`.
 - checks for ImageMagick
-- optionally installs AI line art: copies `tools/lineart.py` to `pcbenv\logomaker-tools`, installs `onnxruntime pillow numpy` with pip, and downloads the 17 MB [Informative Drawings](https://github.com/carolineec/informative-drawings) model (MIT licence)
+- optionally installs AI line art. Release zips include `tools/lineart.exe` (built automatically by GitHub Actions), so no Python is needed. Without it, the installer falls back to 64-bit Python 3.8+: copies `tools/lineart.py` to `pcbenv\logomaker-tools`, installs `onnxruntime pillow numpy` with pip, and downloads the 17 MB [Informative Drawings](https://github.com/carolineec/informative-drawings) model (MIT licence)
 
 You don't need to set any environment variables. If `POTRACE_PATH` and `MAGICK_HOME` are already set, Logomaker still uses them.
 
