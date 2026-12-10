@@ -98,7 +98,10 @@ if defined PY (
   if /i "!ANSWER!"=="y" (
     if not exist "%PCBENV%\logomaker-tools" mkdir "%PCBENV%\logomaker-tools"
     copy /y "tools\lineart.py" "%PCBENV%\logomaker-tools\" >nul
-    "!PY!" -m pip install --user --quiet onnxruntime pillow numpy && "!PY!" "%PCBENV%\logomaker-tools\lineart.py" --download-only && echo  [ok] AI line art installed
+    "!PY!" -m pip install --user --quiet onnxruntime pillow numpy && "!PY!" "%PCBENV%\logomaker-tools\lineart.py" --download-only && (echo  [ok] AI line art installed) || (
+      echo  [!!] AI line art did NOT install ^(see the message above: often no internet, or an old Python^).
+      echo       Logomaker works without it. Fix the problem and run this installer again to add it.
+    )
   )
 ) else (
   echo  Optional AI line art skipped: Python 3 is not installed. Get it from python.org and re-run this installer.
