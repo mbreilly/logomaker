@@ -79,7 +79,10 @@ def main():
     y = np.clip(np.squeeze(y), 0.0, 1.0)  # HxW, 1 = paper, 0 = line
     if a.strength != 1.0:
         y = 1.0 - np.clip((1.0 - y) * a.strength, 0.0, 1.0)
-    out = Image.fromarray((y * 255).astype(np.uint8), "L").resize((w, h), Image.LANCZOS)
+    # Logomaker works at 2400 px, so never write anything bigger than that (a big camera
+    # photo would otherwise give a huge, soft upscale).
+    k = min(1.0, 2400 / max(w, h))
+    out = Image.fromarray((y * 255).astype(np.uint8), "L").resize((max(1, round(w * k)), max(1, round(h * k))), Image.LANCZOS)
 
     dst = a.output or os.path.splitext(a.image)[0] + "_lineart.png"
     out.save(dst)
