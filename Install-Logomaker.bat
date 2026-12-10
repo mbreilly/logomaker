@@ -19,16 +19,38 @@ if not "!ANSWER!"=="" set "PCBENV=!ANSWER!"
 if not exist "%PCBENV%" mkdir "%PCBENV%"
 if not exist "%PCBENV%" (
   echo  ERROR: could not create "%PCBENV%".
-  goto :fail
+  goto :findIM
+rem Sets IMFOUND to a folder holding magick.exe or ImageMagick's convert.exe (never Windows' own convert.exe).
+set "IMFOUND="
+if defined MAGICK_HOME if exist "%MAGICK_HOME%\convert.exe" set "IMFOUND=%MAGICK_HOME%"
+if defined MAGICK_HOME if exist "%MAGICK_HOME%\magick.exe" set "IMFOUND=%MAGICK_HOME%"
+for %%R in ("%ProgramFiles%" "%ProgramW6432%" "C:\utils" "C:\utils\ImageMagick") do (
+  if not defined IMFOUND for /d %%D in ("%%~R\ImageMagick-*") do (
+    if exist "%%D\magick.exe" set "IMFOUND=%%D"
+    if exist "%%D\convert.exe" if not defined IMFOUND set "IMFOUND=%%D"
+  )
+)
+if not defined IMFOUND for /f "delims=" %%P in ('where magick.exe 2^>nul') do if not defined IMFOUND set "IMFOUND=%%~dpP"
+exit /b 0
+
+:fail
 )
 
 rem ---- 2. Copy the SKILL program ----
 copy /y "logoMaker_public.il" "%PCBENV%\" >nul || (echo  ERROR: could not copy logoMaker_public.il & goto :fail)
 echo  [ok] logoMaker_public.il copied
 
-rem ---- 3. Copy potrace + mkbitmap next to it ----
+rem ---- 3. Copy potrace + mkbitmap next to it, and check they run ----
+if not exist "potrace\potrace.exe" (
+  echo  ERROR: potrace.exe is missing from this package. Download the package again.
+  goto :fail
+)
 if not exist "%PCBENV%\potrace" mkdir "%PCBENV%\potrace"
 xcopy /y /q /e "potrace\*" "%PCBENV%\potrace\" >nul || (echo  ERROR: could not copy potrace & goto :fail)
+"%PCBENV%\potrace\potrace.exe" -v >nul 2>&1 || (
+  echo  ERROR: potrace was copied but will not run. It needs 64-bit Windows.
+  goto :fail
+)
 setx POTRACE_PATH "%PCBENV%\potrace" >nul
 echo  [ok] potrace installed in %PCBENV%\potrace
 
@@ -44,27 +66,37 @@ if errorlevel 1 (
   echo  [ok] allegro.ilinit already loads Logomaker
 )
 
-rem ---- 5. ImageMagick ----
-set "IMFOUND="
-if defined MAGICK_HOME if exist "%MAGICK_HOME%\magick.exe" set "IMFOUND=%MAGICK_HOME%"
-if defined MAGICK_HOME if exist "%MAGICK_HOME%\convert.exe" set "IMFOUND=%MAGICK_HOME%"
-if not defined IMFOUND for /d %%D in ("%ProgramFiles%\ImageMagick-*") do if exist "%%D\magick.exe" set "IMFOUND=%%D"
-if not defined IMFOUND for /f "delims=" %%P in ('where magick.exe 2^>nul') do if not defined IMFOUND set "IMFOUND=%%~dpP"
-if defined IMFOUND (
-  echo  [ok] ImageMagick found: !IMFOUND!
-) else (
+rem ---- 5. ImageMagick (required) ----
+call :findIM
+if not defined IMFOUND (
   echo.
-  echo  ImageMagick is not installed. It is needed to read PNG, JPG and GIF files.
+  echo  ImageMagick is not installed. Logomaker needs it to read PNG, JPG, GIF and other images.
   set "IMSETUP="
   for %%F in ("ImageMagick-*.exe") do set "IMSETUP=%%F"
   if defined IMSETUP (
     echo  Starting the bundled installer !IMSETUP!. Keep the default options.
     start /wait "" "!IMSETUP!"
   ) else (
-    echo  Opening the ImageMagick download page. Install the Windows x64 "dll" version.
+    echo  Opening the ImageMagick download page. Download "ImageMagick-...-Q16-x64-dll.exe",
+    echo  install it with the default options, then come back to this window.
     start "" "https://imagemagick.org/script/download.php#windows"
+    echo.
     pause
   )
+  call :findIM
+)
+if defined IMFOUND (
+  echo  [ok] ImageMagick found: !IMFOUND!
+) else (
+  echo.
+  echo  ============================================================
+  echo   NOT READY: ImageMagick still was not found.
+  echo   1. Install it from https://imagemagick.org/script/download.php#windows
+  echo      ^(Windows x64 "dll" version, default options^).
+  echo   2. Run Install-Logomaker.bat again.
+  echo   Logomaker itself is installed, but cannot read images until then.
+  echo  ============================================================
+  goto :fail
 )
 
 rem ---- 6. Optional: AI line art (needs Python 3) ----
